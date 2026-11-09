@@ -191,6 +191,35 @@ fixing as asset hygiene, not as a performance measure.
 **Split the skinned uniforms** the way the static ones were split in `8b7e1fe`.
 Measured as marginal at 10 zombies; revisit if the zombie count goes up.
 
+### Unmeasured: what the lighting work changed
+
+Everything above was measured before the renderer learned to light properly.
+None of what follows has been on the phone, and by this document's own rule
+that makes all of it inference. It is recorded so the next trace knows what
+to look for, and every item has a switch so it can be measured by difference.
+
+Taken away:
+
+- **The map stopped casting into the shadow map.** It was off by default
+  already, so this removed the code rather than the work -- but the sun pass
+  now draws characters only, where the 0.463 ms above was the whole scene.
+  Whatever that pass costs now, it is not that number.
+
+Added, all of it per fragment:
+
+| | where | switch |
+|---|---|---|
+| linear light: one multiply in, one `sqrt` out | every scene fragment | `NO_LINEAR_LIGHT=1` |
+| a procedural bump: three noise fetches, two screen-space derivatives | only meshes with no normal map, which on desert_city is most of them | `NO_DETAIL_NORMAL=1` |
+| roughness into shininess, metallic into the specular tint | every scene fragment | none |
+| indirect light as a colour | replaces a scalar; same fetch, wider | none |
+| a second blended pipeline, with normal mapping | blended meshes that bind a map, which is blood and nothing else | none |
+
+The detail normal is the one to watch. It rides the flat-normal pipelines,
+which were written to make untextured meshes *cheaper*, and it has turned
+them into the expensive ones -- on a map where four materials with no normal
+map cover 84% of the triangles.
+
 ## Where the heat comes from
 
 Measured with a thermoelectric cooler on the phone, so nothing here is a

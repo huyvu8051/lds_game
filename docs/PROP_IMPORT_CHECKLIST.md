@@ -142,6 +142,14 @@ indices to match, no per-bone hitbox wiring.
   `CHARACTER_IMPORT_CHECKLIST.md` mục 4) — applies identically here,
   Meshy's own glb export satisfies this by default so it's usually a
   non-issue, but check if a prop ever renders untextured/blank.
+- **Check `metallicFactor` is actually written.** glTF defaults a *missing*
+  one to **1.0**, so an exporter that leaves the key out ships metal.
+  Twenty of `desert_city`'s twenty-eight materials did exactly that, and a
+  quarter of the map read as metal -- 55% of its diffuse gone, a tinted
+  highlight on plaster -- the moment the renderer started reading the
+  field. Nothing was authored wrong; a key was absent. The tell is two
+  materials sharing one base colour texture and disagreeing about it.
+  `roughnessFactor` has the same rule and the same trap.
 - **Both render paths** (desktop `bevy_render` vs. iOS native Metal
   probe) still apply if this prop is meant to ship on-device — test both
   before calling a prop done, same as characters.

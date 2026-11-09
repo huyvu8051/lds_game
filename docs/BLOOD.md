@@ -94,6 +94,23 @@ no bias, which is visible as a sheet floating off a wall at a grazing angle
 and still z-fights at range. Physical offset buys nothing that depth bias
 does not buy better.
 
+**The rim catches the light.** The splatter texture has a normal map derived
+from its own alpha, not its colour: a splat is a film, thick where the alpha
+is solid and nothing outside it, so the gradient lands on the rim and the
+middle stays flat. That lit rim is most of what stops a mark reading as a
+sticker. Taking the height from the colour instead would have embossed the
+shading inside the blob, which is a picture of nothing.
+
+Three gates stood in the way and only one was obvious. The texture, written
+by `zombie_assets/tools/normal_from_height.py`. The tangents: `extract_mesh`
+keeps a normal map only for a mesh that has tangents to orient it by, and the
+stain quads are `Rectangle` primitives, which Bevy builds without them --
+dropped silently, not as an error. And the pipeline: the renderer compiled
+its blended variant with normal mapping off entirely, on the grounds that it
+is the costliest thing in the shader and the least visible on a transparent
+surface. True for glass, wrong for a mark on a wall. There is a second
+blended pipeline now, picked per mesh on whether it binds a map.
+
 **Stains fade, and there is a ceiling.** `MAX_BLOOD_STAINS` is 256.
 
 A pool lasts `BLOOD_STAIN_LIFETIME`, 45s, which is what a bullet hole lasts:
