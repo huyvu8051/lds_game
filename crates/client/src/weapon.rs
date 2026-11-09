@@ -548,7 +548,11 @@ static AK47: WeaponDef = WeaponDef {
     ads_eye_relief: 0.11,
     ads_speed: AdsSpeed { down: 8.0, up: 5.5 },
     hold_ads_fraction: 0.192,
-    sprint_carry: SprintCarry { offset: Vec3::new(-0.05, -0.03, 0.08), yaw_deg: 40.0, pitch_deg: -14.0, roll_deg: 20.0 },
+    // The carry height is the sum of this and rest_offset.y, because the
+    // carry offset rides on the rest pose and that differs per weapon. All
+    // three rifles are put on -0.05 so they sit level under the same pose;
+    // the AK was five centimetres below the other two.
+    sprint_carry: SprintCarry { offset: Vec3::new(-0.05, 0.0605, 0.08), yaw_deg: 30.0, pitch_deg: -14.0, roll_deg: 20.0 },
     ads_settle_miss_m: 0.028,
     ads_settle_miss_deg: 0.5,
     // Irons. The rifle's own optic is a fitted sight now, hidden until the
@@ -636,12 +640,11 @@ static M4A1: WeaponDef = WeaponDef {
     ads_eye_relief: 0.11,
     ads_speed: AdsSpeed { down: 16.0, up: 9.0 },
     hold_ads_fraction: 0.300,
-    // 0.031 rather than 0.07. The carry offset rides on rest_offset, which
-    // differs per weapon, so the number to compare is the sum: the M4 sat at
-    // -0.032 against the AK's -0.121 and the M24's -0.071, nine centimetres
-    // above one rifle and four above the other while wearing the same carry
-    // pose as both. This puts it level with the M24.
-    sprint_carry: SprintCarry { offset: Vec3::new(-0.05, 0.031, 0.08), yaw_deg: 40.0, pitch_deg: -14.0, roll_deg: 20.0 },
+    // Carried 25mm under the other two rather than level with them. Levelling
+    // the sum levels the bore, and the bore is not what is looked at: this
+    // rifle's rear grip sits 93mm under its bore against the AK's 130mm, so
+    // a level bore puts the M4's hand and receiver higher in frame.
+    sprint_carry: SprintCarry { offset: Vec3::new(-0.05, 0.0468, 0.08), yaw_deg: 30.0, pitch_deg: -14.0, roll_deg: 20.0 },
     ads_settle_miss_m: 0.014,
     ads_settle_miss_deg: 1.2,
     aim_fov_multiplier: 0.75,
@@ -727,7 +730,7 @@ static M24: WeaponDef = WeaponDef {
     ads_eye_relief: 0.10,
     ads_speed: AdsSpeed { down: 5.5, up: 2.575 },
     hold_ads_fraction: 0.096,
-    sprint_carry: SprintCarry { offset: Vec3::new(-0.05, 0.02, 0.08), yaw_deg: 40.0, pitch_deg: -14.0, roll_deg: 20.0 },
+    sprint_carry: SprintCarry { offset: Vec3::new(-0.05, 0.0605, 0.08), yaw_deg: 30.0, pitch_deg: -14.0, roll_deg: 20.0 },
     ads_settle_miss_m: 0.040,
     ads_settle_miss_deg: 0.3,
     // Irons, for the same reason as the AK: the scope came off into
