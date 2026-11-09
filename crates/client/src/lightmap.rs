@@ -1,8 +1,8 @@
 //! Loads the map's baked lightmap and attaches it to the map's meshes.
 //!
 //! `mapbake_editor` writes two files beside `scene.gltf`: `lightmap_uv.bin`,
-//! which carries a second UV set, and `lightmap.png`, which carries ambient
-//! occlusion in R and sun visibility in G. Neither can live in the glTF -- the
+//! which carries a second UV set, and `lightmap.png`, which carries one-bounce
+//! indirect light in RGB and sun visibility in A. Neither can live in the glTF -- the
 //! map is never rewritten -- so the pairing is done here, at extraction.
 //!
 //! Meshes are matched by geometry, not by name or by the order anything was
@@ -107,11 +107,26 @@ pub(crate) fn load(map_dir: &std::path::Path) -> Lightmap {
         Err(_) => std::sync::Arc::new(HashMap::new()),
     };
 
-    // Read as RGBA even though only R and G carry anything: Metal has no
-    // two-channel 8-bit format that samples as .rg without a swizzle, and the
-    // atlas is small enough that the two wasted channels are not worth one.
+    // RGB is indirect light, A is sun visibility.
+    //
+    // An atlas with no alpha is the older two-channel bake -- occlusion in R,
+    // sun in G -- and reading it as this one lights every texel as though the
+    // sun reached it and tints the map green. Refused rather than guessed:
+    // with no atlas the shader falls back to its flat constants, which looks
+    // plain rather than broken, and says to re-bake.
     let texture = image::open(&png_path)
         .ok()
+        .filter(|image| {
+            let alpha = image.color().has_alpha();
+            if !alpha {
+                warn!(
+                    "[lightmap] {} has no alpha channel: it is a pre-bounce bake. \
+                     Re-run mapbake_editor over this map.",
+                    png_path.display()
+                );
+            }
+            alpha
+        })
         .map(|image| {
             let rgba = image.to_rgba8();
             let size = rgba.width();

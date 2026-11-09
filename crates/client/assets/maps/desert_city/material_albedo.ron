@@ -1,0 +1,33 @@
+// Average linear albedo per material, written by
+// zombie_assets/tools/material_albedo.py. Keyed by the glTF
+// material name, which is what the baker matches on.
+[
+    ("UnitPortraitMaterial", (0.1558, 0.1122, 0.0525)),
+    ("DesertTown_EXT_Props2", (0.2921, 0.2412, 0.2192)),
+    ("05_-_xcxzc", (0.5598, 0.3826, 0.2374)),
+    ("terd", (0.4784, 0.4784, 0.4784)),
+    ("additiveunlit", (0.0830, 0.0739, 0.0593)),
+    ("Material_4", (0.2990, 0.2552, 0.2055)),
+    ("Material.001", (0.8000, 0.8000, 0.8000)),
+    ("Alpha", (0.4124, 0.3314, 0.2659)),
+    ("No_Name", (0.9000, 0.9000, 0.9000)),
+    ("Ground_EXT", (0.3950, 0.3245, 0.2548)),
+    ("Material_3", (0.5882, 0.4917, 0.3789)),
+    ("Material_5", (0.5758, 0.4162, 0.3339)),
+    ("Material_14", (0.2881, 0.1806, 0.1328)),
+    ("05_-_xcxzc.279", (0.5880, 0.5880, 0.5880)),
+    ("05_-_xcxzc.225", (0.5880, 0.5880, 0.5880)),
+    ("05_-_xcxzc.244", (0.5880, 0.5880, 0.5880)),
+    ("05_-_xcxzc.708", (0.5880, 0.5880, 0.5880)),
+    ("05_-_xcxzc.212", (0.5880, 0.5880, 0.5880)),
+    ("GridMat", (0.1677, 0.1677, 0.1677)),
+    ("DesertTown_EXT_AadditiveUnlit_01", (0.0830, 0.0739, 0.0593)),
+    ("DesertTown_EXT_Props", (0.2990, 0.2552, 0.2055)),
+    ("DesertTown_EXT_Alpha_01", (0.4124, 0.3314, 0.2659)),
+    ("DesertTown_EXT_floors", (0.3950, 0.3245, 0.2548)),
+    ("DesertTown_EXT_Walls", (0.5882, 0.4917, 0.3789)),
+    ("DesertTown_INT_Floor", (0.5758, 0.4162, 0.3339)),
+    ("DesertTown_EXT_Tilingrock", (0.2881, 0.1806, 0.1328)),
+    ("CheckerUnity", (0.1677, 0.1677, 0.1677)),
+    ("SkyDome_Desert", (0.1814, 0.2184, 0.2761)),
+]
