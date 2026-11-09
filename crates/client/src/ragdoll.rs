@@ -27,6 +27,24 @@ const BONE_DENSITY: f32 = 900.0;
 const MIN_BONE_LENGTH: f32 = 0.06;
 /// Both coefficients: a corpse should stop where it lands.
 const CORPSE_FRICTION: f32 = 0.9;
+
+/// How fast a body's spin bleeds off.
+///
+/// There was none at all, and a corpse's pelvis is where that showed. It is
+/// the root of the chain -- `bone_links` gives it no parent, so no joint is
+/// built for it and nothing limits how it turns -- and it is handed the
+/// angular velocity its hips had in the walk at the instant of death. A free
+/// body given spin and no damping keeps it until the ground takes it away,
+/// which read as the hips rotating about their own axis the whole way down.
+///
+/// This does not forbid the turn, only ends it: at 2.0 a spin is down to
+/// about an eighth of itself after a second, which is roughly the length of
+/// the fall. The motion the clip carried in survives; what it had after
+/// landing does not.
+///
+/// Linear is deliberately left alone. Damping that would slow a corpse's
+/// descent is friction's job on the ground, not drag in the air.
+const CORPSE_ANGULAR_DAMPING: f32 = 2.0;
 const LEAF_BONE_LENGTH: f32 = 0.12;
 
 /// Half the cone a joint may swing through, measured from the pose the body
@@ -412,6 +430,7 @@ pub(crate) fn spawn_what_was_armed_last_frame(
                     Transform::from_translation(centre).with_rotation(facing),
                     LinearVelocity(velocity),
                     AngularVelocity(spin),
+                    AngularDamping(CORPSE_ANGULAR_DAMPING),
                     ConstantTorque::default(),
                     RagdollBody,
                 ))
