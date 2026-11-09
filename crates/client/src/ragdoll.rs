@@ -739,10 +739,30 @@ const PINNED: f32 = 0.05;
 /// `knee`, or `all`. Note what the names cover: `elbow` is the wrist too
 /// and `knee` is the ankle, because the chain types them that way.
 fn pinned(kind: JointKind, weld: bool) -> bool {
-    if weld {
-        return true;
-    }
-    let Ok(list) = std::env::var("RAGDOLL_PIN") else { return false };
+    weld || names(kind, "RAGDOLL_PIN")
+}
+
+/// Whether `RAGDOLL_NO_TWIST` names this kind, and the joint should hold its
+/// twist while keeping its swing.
+///
+/// A ball joint has two freedoms and they fail differently. Swing is the
+/// limb leaving its cone -- a thigh lifting too far. Twist is the limb
+/// turning about its own length, a thigh rotating like a drill bit, and that
+/// one reads as broken rather than loose because a leg does not do it.
+///
+/// `RAGDOLL_PIN` takes both away at once, which answers nothing: a pinned
+/// hip cannot swing either, so of course the leg stops moving. This holds
+/// only the twist, so what is left is the swing on its own.
+fn twist_pinned(kind: JointKind) -> bool {
+    names(kind, "RAGDOLL_NO_TWIST")
+}
+
+/// Whether a comma-separated environment list names this kind of joint.
+///
+/// Note what the names cover: `elbow` is the wrist too and `knee` is the
+/// ankle, because the chain types them that way.
+fn names(kind: JointKind, var: &str) -> bool {
+    let Ok(list) = std::env::var(var) else { return false };
     let wanted = match kind {
         JointKind::Spine => "spine",
         JointKind::Shoulder => "shoulder",
@@ -800,7 +820,7 @@ fn joint_for(
     along: Vec3,
     weld: bool,
 ) -> SphericalJoint {
-    let (swing, twist) = match kind {
+    let (swing, mut twist) = match kind {
         _ if pinned(kind, weld) => (PINNED, PINNED),
         JointKind::Spine => (SWING_LIMIT_SPINE, TWIST_LIMIT),
         JointKind::Shoulder => (SWING_LIMIT_SHOULDER, TWIST_LIMIT),
@@ -808,6 +828,9 @@ fn joint_for(
         JointKind::Hip => (SWING_LIMIT_HIP, TWIST_LIMIT),
         JointKind::Knee => (SWING_LIMIT_KNEE, TWIST_LIMIT_HINGE),
     };
+    if twist_pinned(kind) {
+        twist = PINNED;
+    }
     if logging_joints() {
         info!(
             "[arm] {:?} ball swing={:.0} twist={:.0}",
