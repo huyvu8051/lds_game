@@ -162,6 +162,7 @@ pub(crate) fn setup_common(
     commands.insert_resource(build_casing_assets(&asset_server, &mut meshes, &mut materials));
     commands.insert_resource(build_gore_assets(&asset_server));
 
+    let burst_frames = crate::blood_burst::build_burst_images(&mut images, BLOOD_STAIN_VARIANTS);
     commands.insert_resource(BloodAssets {
         floor_stain_mesh: meshes.add(tangented(Rectangle::new(BLOOD_FLOOR_STAIN_SIZE, BLOOD_FLOOR_STAIN_SIZE))),
         stain_materials: (0..BLOOD_STAIN_VARIANTS)
@@ -194,22 +195,11 @@ pub(crate) fn setup_common(
         // Generated, not loaded. The burst used to borrow splatter_{i}.png --
         // the dried stain the floor gets -- and grow it while fading, which
         // reads as a decal expanding rather than something thrown.
-        burst_materials: crate::blood_burst::build_burst_frames(
-            &mut images,
+        burst_materials: crate::blood_burst::build_burst_materials(
             &mut materials,
-            BLOOD_STAIN_VARIANTS,
+            &burst_frames,
             Color::srgba(1.0, 0.16, 0.12, 1.0),
         ),
-        // The same frames, bigger, fainter and cooler: a hanging mist behind
-        // the spray. One sequence serving two layers is why the frames carry
-        // their shape in alpha and take their colour from the material.
-        mist_materials: crate::blood_burst::build_burst_frames(
-            &mut images,
-            &mut materials,
-            BLOOD_STAIN_VARIANTS,
-            Color::srgba(0.72, 0.10, 0.10, 0.55),
-        ),
-        mist_mesh: meshes.add(Rectangle::new(BLOOD_BURST_SIZE * BLOOD_MIST_SIZE_SCALE, BLOOD_BURST_SIZE * BLOOD_MIST_SIZE_SCALE)),
     });
 
     commands.insert_resource(SparkAssets {

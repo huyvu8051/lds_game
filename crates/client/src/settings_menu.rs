@@ -673,6 +673,7 @@ pub(crate) fn spawn_settings_menu(commands: &mut Commands) {
                         spawn_cheat_toggle_button(row, "Holes", CheatHolesButton);
                         spawn_cheat_toggle_button(row, "Blood", CheatBloodButton);
                         spawn_cheat_toggle_button(row, "Pools", CheatPoolsButton);
+                        spawn_cheat_toggle_button(row, "Burst", CheatBurstButton);
                         spawn_cheat_toggle_button(row, "Flash", CheatMuzzleFlashButton);
                         spawn_cheat_toggle_button(row, "Sparks", CheatImpactSparksButton);
                         spawn_cheat_toggle_button(row, "Brass", CheatShellCasingsButton);
@@ -2279,6 +2280,7 @@ pub(crate) fn render_toggle_buttons(
     holes_btn: Query<&Interaction, (With<CheatHolesButton>, Changed<Interaction>)>,
     blood_btn: Query<&Interaction, (With<CheatBloodButton>, Changed<Interaction>)>,
     pools_btn: Query<&Interaction, (With<CheatPoolsButton>, Changed<Interaction>)>,
+    burst_btn: Query<&Interaction, (With<CheatBurstButton>, Changed<Interaction>)>,
 ) {
     if tapped(&bloom_btn) {
         bloom.0 = !bloom.0;
@@ -2297,6 +2299,9 @@ pub(crate) fn render_toggle_buttons(
     }
     if tapped(&pools_btn) {
         blood.stains = !blood.stains;
+    }
+    if tapped(&burst_btn) {
+        blood.burst = !blood.burst;
     }
 }
 
@@ -2365,11 +2370,13 @@ pub(crate) fn update_render_toggle_colors(
             Option<&CheatHolesButton>,
             Option<&CheatBloodButton>,
             Option<&CheatPoolsButton>,
+            Option<&CheatBurstButton>,
         ),
         Or<(
             With<CheatBloomButton>,
             With<CheatGrainButton>,
             With<CheatFogButton>,
+            With<CheatBurstButton>,
             With<CheatHolesButton>,
             With<CheatBloodButton>,
             With<CheatPoolsButton>,
@@ -2377,7 +2384,7 @@ pub(crate) fn update_render_toggle_colors(
     >,
 ) {
     let color_for = |on: bool| if on { Color::srgba(0.3, 1.0, 0.4, 0.5) } else { Color::srgba(1.0, 1.0, 1.0, 0.2) };
-    for (mut bg, is_bloom, is_fog, is_holes, is_blood, is_pools) in &mut buttons {
+    for (mut bg, is_bloom, is_fog, is_holes, is_blood, is_pools, is_burst) in &mut buttons {
         let on = if is_bloom.is_some() {
             bloom.0
         } else if is_fog.is_some() {
@@ -2388,12 +2395,20 @@ pub(crate) fn update_render_toggle_colors(
             blood.spray
         } else if is_pools.is_some() {
             blood.stains
+        } else if is_burst.is_some() {
+            blood.burst
         } else {
             grain.0
         };
         *bg = BackgroundColor(color_for(on));
     }
 }
+
+/// The flipbook thrown off a hit, on its own switch: "Blood" covers the whole
+/// spray, and this is the one piece of it worth being able to turn off alone
+/// to see whether it is doing anything.
+#[derive(Component)]
+pub(crate) struct CheatBurstButton;
 
 #[derive(Component)]
 pub(crate) struct CheatFogButton;

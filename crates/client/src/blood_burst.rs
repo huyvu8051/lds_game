@@ -78,8 +78,8 @@ fn blobs_for(variant: usize) -> Vec<Blob> {
 
 /// One frame of the sequence, `step` of `BURST_FRAMES`.
 ///
-/// White with an alpha shape: the material carries the colour, so the same
-/// frames serve the entrance burst and the exit mist at different tints.
+/// White with an alpha shape: the material carries the colour, so the blood's
+/// own red is one constant rather than four variants of sixteen frames.
 fn burst_frame(variant: usize, step: usize, size: u32) -> Image {
     let blobs = blobs_for(variant);
     let life = step as f32 / (BURST_FRAMES - 1).max(1) as f32;
@@ -136,21 +136,42 @@ fn burst_frame(variant: usize, step: usize, size: u32) -> Image {
 /// Indexed `[variant][frame]`. Built once at startup: sixteen frames of
 /// 96 square is 590KB a variant, which is less than the single 512 splatter
 /// each burst used to borrow.
-pub(crate) fn build_burst_frames(
+/// The frames themselves, kept apart from the materials that tint them.
+///
+/// `burst_frame` is a pure function of (variant, step), so a second material
+/// set built the old way produced byte-identical copies of all of them --
+/// 2.36MB of duplicate pixels, which is what the mist layer used to cost
+/// before anybody noticed. There is one set now and nothing to share with,
+/// so this split buys nothing today; it is here so the next tint cannot make
+/// that mistake again.
+pub(crate) fn build_burst_images(
     images: &mut Assets<Image>,
-    materials: &mut Assets<StandardMaterial>,
     variants: usize,
-    tint: Color,
-) -> Vec<Vec<Handle<StandardMaterial>>> {
+) -> Vec<Vec<Handle<Image>>> {
     (0..variants)
         .map(|variant| {
             (0..BURST_FRAMES)
-                .map(|step| {
+                .map(|step| images.add(burst_frame(variant, step, BURST_FRAME_SIZE)))
+                .collect()
+        })
+        .collect()
+}
+
+/// One material per frame, over frames somebody else owns.
+pub(crate) fn build_burst_materials(
+    materials: &mut Assets<StandardMaterial>,
+    frames: &[Vec<Handle<Image>>],
+    tint: Color,
+) -> Vec<Vec<Handle<StandardMaterial>>> {
+    frames
+        .iter()
+        .map(|variant| {
+            variant
+                .iter()
+                .map(|frame| {
                     materials.add(StandardMaterial {
                         base_color: tint,
-                        base_color_texture: Some(
-                            images.add(burst_frame(variant, step, BURST_FRAME_SIZE)),
-                        ),
+                        base_color_texture: Some(frame.clone()),
                         alpha_mode: AlphaMode::Blend,
                         unlit: true,
                         cull_mode: None,

@@ -124,11 +124,11 @@ fn part_chain(bones: &ZombieHitboxBones, part: ZombiePart) -> [Option<Entity>; 3
 /// each one integrating and raycasting every frame. The burst is a single
 /// flipbook quad that costs nothing after it is spawned, and at the size of
 /// a severance nobody was counting droplets.
-fn spray(commands: &mut Commands, blood: &BloodAssets, at: Vec3, along: Vec3, seed: f32, enabled: bool) {
-    if !enabled {
+fn spray(commands: &mut Commands, assets: &BloodAssets, blood: BloodEnabled, at: Vec3, along: Vec3, seed: f32) {
+    if !blood.spray {
         return;
     }
-    spawn_blood_burst(commands, blood, at, along, seed);
+    spawn_blood_burst(commands, assets, blood, at, along, seed);
 }
 
 /// Collapses the joint a part comes off at. The zombie is one skinned mesh
@@ -183,7 +183,7 @@ pub(crate) fn sever_limbs(
                     _ => (joint_global.up().normalize_or_zero(), GORE_BASE_LENGTH),
                 };
                 cut.along = along;
-                spray(&mut commands, &blood, at, along, at.x * 31.7 + at.z * 13.1, blood_enabled.spray);
+                spray(&mut commands, &blood, *blood_enabled, at, along, at.x * 31.7 + at.z * 13.1);
                 throw_part(&mut commands, &gore, cut.part, at, along, length, at.x * 17.3 + at.z * 29.1);
             }
 
@@ -194,7 +194,7 @@ pub(crate) fn sever_limbs(
             cut.next_drop -= dt;
             if cut.next_drop <= 0.0 {
                 cut.next_drop = JET_INTERVAL;
-                spray(&mut commands, &blood, at, cut.along, at.y * 97.1 + cut.bleed * 53.3, blood_enabled.spray);
+                spray(&mut commands, &blood, *blood_enabled, at, cut.along, at.y * 97.1 + cut.bleed * 53.3);
             }
         }
     }
@@ -365,6 +365,6 @@ pub(crate) fn update_gore(
         // capsule's local -Y.
         let down_axis = global.rotation() * Vec3::NEG_Y;
         let face = global.translation() + down_axis * piece.half_length;
-        spray(&mut commands, &blood, face, down_axis, face.x * 61.7 + piece.bleed * 41.9, blood_enabled.spray);
+        spray(&mut commands, &blood, *blood_enabled, face, down_axis, face.x * 61.7 + piece.bleed * 41.9);
     }
 }

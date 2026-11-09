@@ -39,11 +39,6 @@ pub(crate) struct BloodAssets {
     pub(crate) burst_mesh: Handle<Mesh>,
     /// Frame sequences, `[variant][frame]`. A flipbook, not a fade ladder.
     pub(crate) burst_materials: Vec<Vec<Handle<StandardMaterial>>>,
-    /// The same frames at a larger, fainter, cooler tint -- the mist that
-    /// hangs behind the spray. Shipped effects layer three to five elements
-    /// into one impact; this is the cheapest second one.
-    pub(crate) mist_materials: Vec<Vec<Handle<StandardMaterial>>>,
-    pub(crate) mist_mesh: Handle<Mesh>,
 }
 
 pub(crate) fn spawn_blood_effects(
@@ -58,7 +53,7 @@ pub(crate) fn spawn_blood_effects(
     blood: BloodEnabled,
 ) {
     if blood.spray {
-        spawn_blood_burst(commands, blood_assets, hit_point, hit_normal, time.elapsed_secs() * 311.0);
+        spawn_blood_burst(commands, blood_assets, blood, hit_point, hit_normal, time.elapsed_secs() * 311.0);
     }
 
     if !blood.stains {
@@ -72,7 +67,7 @@ pub(crate) fn spawn_blood_effects(
     //
     // The exit wound is a stain on whatever is behind the target, so it goes
     // with the stains rather than with the spray.
-    spawn_exit_wound(commands, blood_assets, spatial_query, meshes, hit_point, shot_direction, time.elapsed_secs() * 541.0);
+    spawn_exit_wound(commands, blood_assets, blood, spatial_query, meshes, hit_point, shot_direction, time.elapsed_secs() * 541.0);
 
 
     let range = (BLOOD_FLOOR_STAIN_MAX - BLOOD_FLOOR_STAIN_MIN + 1) as f32;
@@ -333,22 +328,12 @@ pub(crate) struct BloodBurst {
     lifetime: f32,
     spin: f32,
     variant: usize,
-    /// A per-burst size, on top of the growth every burst shares. Only the
-    /// mist uses it, to keep its puffs from being one shape repeated.
-    size: f32,
-    /// Which layer's frames to step through, and how long it has to do it.
-    layer: BurstLayer,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BurstLayer {
-    Spray,
-    Mist,
 }
 
 pub(crate) fn spawn_blood_burst(
     commands: &mut Commands,
     blood_assets: &BloodAssets,
+    blood: BloodEnabled,
     hit_point: Vec3,
     hit_normal: Vec3,
     seed: f32,
@@ -363,7 +348,7 @@ pub(crate) fn spawn_blood_burst(
     // Two layers, offset in time. One effect reads as a sticker; shipped
     // impacts stack three to five, and the cheapest second one is the same
     // sequence played slower, larger and fainter behind the first.
-    if let Some(first) = variants.get(variant).and_then(|frames| frames.first()) {
+    if let Some(first) = variants.get(variant).and_then(|frames| frames.first()).filter(|_| blood.burst) {
         commands.spawn((
             Mesh3d(blood_assets.burst_mesh.clone()),
             MeshMaterial3d(first.clone()),
@@ -373,38 +358,10 @@ pub(crate) fn spawn_blood_burst(
                 lifetime: BLOOD_BURST_LIFETIME,
                 spin: seed,
                 variant,
-                size: 1.0,
-                layer: BurstLayer::Spray,
             },
         ));
     }
 
-    // The mist is a cloud rather than a second sticker, so it is several
-    // puffs and not one: same spot, same sequence and same size three times
-    // over is indistinguishable from one puff at three times the opacity.
-    let mist = &blood_assets.mist_materials;
-    if mist.is_empty() {
-        return;
-    }
-    let spread = BLOOD_BURST_SIZE * BLOOD_MIST_SIZE_SCALE * BLOOD_MIST_DRIFT;
-    for i in 0..BLOOD_MIST_PUFFS {
-        let s = seed + i as f32 * 157.3;
-        let puff = ((ops::sin(s).abs() * mist.len() as f32) as usize).min(mist.len() - 1);
-        let Some(first) = mist.get(puff).and_then(|frames| frames.first()) else {
-            continue;
-        };
-        let drift = Vec3::new(ops::sin(s * 1.7), ops::sin(s * 2.3), ops::sin(s * 3.1)) * spread;
-        let size = 0.7 + ops::sin(s * 4.7).abs() * 0.6;
-        let lifetime =
-            BLOOD_BURST_LIFETIME * BLOOD_MIST_LIFETIME_SCALE * (0.8 + ops::sin(s * 5.3).abs() * 0.4);
-        commands.spawn((
-            Mesh3d(blood_assets.mist_mesh.clone()),
-            MeshMaterial3d(first.clone()),
-            Transform::from_translation(at + drift)
-                .with_scale(Vec3::splat(BLOOD_BURST_START_SCALE * size)),
-            BloodBurst { remaining: lifetime, lifetime, spin: s, variant: puff, size, layer: BurstLayer::Mist },
-        ));
-    }
 }
 
 pub(crate) fn update_blood_bursts(
@@ -425,7 +382,7 @@ pub(crate) fn update_blood_bursts(
         let life = 1.0 - (burst.remaining / burst.lifetime).clamp(0.0, 1.0);
         let eased_out = 1.0 - (1.0 - life) * (1.0 - life);
         transform.scale = Vec3::splat(
-            (BLOOD_BURST_START_SCALE + (BLOOD_BURST_END_SCALE - BLOOD_BURST_START_SCALE) * eased_out) * burst.size,
+            BLOOD_BURST_START_SCALE + (BLOOD_BURST_END_SCALE - BLOOD_BURST_START_SCALE) * eased_out,
         );
 
         if let Some(eye) = eye {
@@ -434,11 +391,7 @@ pub(crate) fn update_blood_bursts(
                 transform.rotation = Quat::from_rotation_arc(Vec3::Z, to_eye) * Quat::from_rotation_z(burst.spin);
             }
         }
-        let sequences = match burst.layer {
-            BurstLayer::Spray => &blood_assets.burst_materials,
-            BurstLayer::Mist => &blood_assets.mist_materials,
-        };
-        let Some(frames) = sequences.get(burst.variant) else {
+        let Some(frames) = blood_assets.burst_materials.get(burst.variant) else {
             continue;
         };
         if let Some(frame) = frames.get(crate::blood_burst::burst_frame_index(life)) {
@@ -452,6 +405,7 @@ pub(crate) fn update_blood_bursts(
 fn spawn_exit_wound(
     commands: &mut Commands,
     blood_assets: &BloodAssets,
+    blood: BloodEnabled,
     spatial_query: &SpatialQuery,
     meshes: &mut Assets<Mesh>,
     hit_point: Vec3,
@@ -465,7 +419,7 @@ fn spawn_exit_wound(
     let other = forward.cross(lateral);
 
     let exit_point = hit_point + *forward * BLOOD_EXIT_WOUND_OFFSET;
-    spawn_blood_burst(commands, blood_assets, exit_point, *forward, seed_base * 1.7);
+    spawn_blood_burst(commands, blood_assets, blood, exit_point, *forward, seed_base * 1.7);
 
     let filter = world_filter();
     for i in 0..BLOOD_WALL_STAIN_COUNT {
@@ -510,10 +464,21 @@ pub(crate) fn droplet_image(size: u32) -> Image {
     )
 }
 
-/// What blood is drawn. Two flags because they cost differently: spray clears
-/// itself within a second, a stain sits there until its lifetime runs out.
-#[derive(Resource, Default, Clone, Copy)]
+/// What blood is drawn. Three flags because they cost differently: spray
+/// clears itself within a second, a stain sits there until its lifetime runs
+/// out, and the burst inside a spray is the one piece worth switching on its
+/// own to see whether it is doing anything.
+#[derive(Resource, Clone, Copy)]
 pub(crate) struct BloodEnabled {
+    /// The whole spray. Off takes the burst with it.
     pub(crate) spray: bool,
+    /// The flipbook thrown off the hit, and now the only layer there is.
+    pub(crate) burst: bool,
     pub(crate) stains: bool,
+}
+
+impl Default for BloodEnabled {
+    fn default() -> Self {
+        Self { spray: false, burst: true, stains: false }
+    }
 }

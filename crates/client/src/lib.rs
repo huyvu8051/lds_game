@@ -583,7 +583,10 @@ const BLOOD_STAIN_FADE_STEPS: usize = 10;
 /// the device rather than argued about here.
 const MAX_BLOOD_STAINS: usize = 256;
 
-const BLOOD_BURST_SIZE: f32 = 0.34;
+/// The quad the flipbook plays on, before BLOOD_BURST_END_SCALE grows it --
+/// so a burst reaches 1.7 times this by the end of its life. Five times what
+/// it was; the mist layer that used to sit behind it is gone.
+const BLOOD_BURST_SIZE: f32 = 1.7;
 const BLOOD_BURST_LIFETIME: f32 = 0.22;
 const BLOOD_BURST_START_SCALE: f32 = 0.35;
 const BLOOD_BURST_END_SCALE: f32 = 1.7;
@@ -595,17 +598,6 @@ const BLOOD_WALL_STAIN_SIZE: f32 = 0.42;
 const BLOOD_WALL_STAIN_COUNT: usize = 3;
 const BLOOD_WALL_STAIN_SPREAD: f32 = 0.22;
 
-/// The mist layer behind the spray: larger, slower, fainter. Shipped impacts
-/// stack three to five elements; one effect on its own reads as a sticker.
-const BLOOD_MIST_SIZE_SCALE: f32 = 3.8;
-const BLOOD_MIST_LIFETIME_SCALE: f32 = 2.1;
-
-/// Puffs in one mist cloud. Quads on the same spot are one quad at that many
-/// times the opacity, so each takes its own frame sequence, size and drift;
-/// `BLOOD_MIST_DRIFT` is how far they scatter, as a fraction of the mist quad
-/// itself. Fewer but denser reads as cloud; more but fainter reads as haze.
-const BLOOD_MIST_PUFFS: usize = 2;
-const BLOOD_MIST_DRIFT: f32 = 0.25;
 
 /// A droplet's own landing mark. Smaller than a wound's: this is one drop
 /// arriving, and the spray throws eleven of them.

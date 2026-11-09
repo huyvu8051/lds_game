@@ -19,6 +19,7 @@ pub(crate) struct PersistedSettings {
     pub(crate) bullet_holes_enabled: Option<bool>,
     pub(crate) blood_spray_enabled: Option<bool>,
     pub(crate) blood_stains_enabled: Option<bool>,
+    pub(crate) blood_burst_enabled: Option<bool>,
     pub(crate) muzzle_smoke_enabled: Option<bool>,
     pub(crate) port_smoke_enabled: Option<bool>,
     pub(crate) muzzle_flash_enabled: Option<bool>,
@@ -207,6 +208,9 @@ fn apply_settings_to_world(world: &mut World, settings: &PersistedSettings) {
         }
         if let Some(v) = settings.blood_stains_enabled {
             blood.stains = v;
+        }
+        if let Some(v) = settings.blood_burst_enabled {
+            blood.burst = v;
         }
     }
     apply!(muzzle_smoke_enabled, MuzzleSmokeEnabled);
@@ -402,6 +406,7 @@ fn read_settings_from_world(world: &World) -> PersistedSettings {
         bullet_holes_enabled: world.get_resource::<BulletHolesEnabled>().map(|r| r.0),
         blood_spray_enabled: world.get_resource::<BloodEnabled>().map(|r| r.spray),
         blood_stains_enabled: world.get_resource::<BloodEnabled>().map(|r| r.stains),
+        blood_burst_enabled: world.get_resource::<BloodEnabled>().map(|r| r.burst),
         muzzle_smoke_enabled: world.get_resource::<MuzzleSmokeEnabled>().map(|r| r.0),
         port_smoke_enabled: world.get_resource::<PortSmokeEnabled>().map(|r| r.0),
         muzzle_flash_enabled: world.get_resource::<MuzzleFlashEnabled>().map(|r| r.0),
