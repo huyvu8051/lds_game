@@ -416,7 +416,6 @@ pub(crate) fn spawn_settings_menu(commands: &mut Commands) {
                     ..default()
                 })
                 .with_children(|row| {
-                    spawn_cheat_toggle_button(row, "Clip", CorpseStageButton(CorpseStage::Clip));
                     spawn_cheat_toggle_button(row, "Ragdoll", CorpseStageButton(CorpseStage::Ragdoll));
                     spawn_cheat_toggle_button(row, "Linger", CorpseStageButton(CorpseStage::Linger));
                     spawn_cheat_toggle_button(row, "Remove", CorpseStageButton(CorpseStage::Remove));
@@ -1064,7 +1063,6 @@ pub(crate) fn update_weapon_spawn_buttons(
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CorpseStage {
-    Clip,
     Ragdoll,
     Linger,
     Remove,
@@ -1075,7 +1073,6 @@ pub(crate) struct CorpseStageButton(pub(crate) CorpseStage);
 
 fn stage_of(stages: &mut CorpseStages, which: CorpseStage) -> &mut bool {
     match which {
-        CorpseStage::Clip => &mut stages.clip,
         CorpseStage::Ragdoll => &mut stages.ragdoll,
         CorpseStage::Linger => &mut stages.linger,
         CorpseStage::Remove => &mut stages.remove,

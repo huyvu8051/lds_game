@@ -3,131 +3,58 @@ use bevy::prelude::*;
 use crate::*;
 use shared::{Chase, ZOMBIE_LIE_STILL_SECONDS};
 
-/// Share of the death clip that plays before physics takes the body.
-///
-/// Zero: there is no canned death any more. The clip existed because a
-/// ragdoll handed nothing but gravity folds in a frame, and muscle tone
-/// does that job now -- the body holds the pose it was shot in and lets go
-/// of it over half a second, so what falls is the walk or the run it was
-/// doing rather than a performance that starts the same way every time.
-///
-/// Above zero it still works: the clip plays that share and physics takes
-/// the rest.
-const CLIP_SHARE_BEFORE_RAGDOLL: f32 = 0.0;
-
-/// How long physics keeps the body after the clip would have ended.
-const RAGDOLL_AFTER_CLIP_SECONDS: f32 = 5.0;
+/// How long physics keeps the body.
+const RAGDOLL_SECONDS: f32 = 5.0;
 
 /// How long a body lies once the switch for it is on. The shipped constant
 /// is zero, which is a choice about pacing rather than about whether the
 /// stage exists, so the switch needs a length of its own.
 const CORPSE_LINGER_SECONDS: f32 = 6.0;
 
+/// One frame between the kill and physics taking over, so `arm_ragdoll` can
+/// capture how fast each bone was already moving.
 #[derive(Component)]
-pub(crate) struct PlayingDeath {
-    until_handoff: f32,
-    total: f32,
-}
+pub(crate) struct PlayingDeath;
 
 #[derive(Component)]
 pub(crate) struct LyingStill {
     remaining: f32,
 }
 
-pub(crate) fn begin_death(
-    commands: &mut Commands,
-    entity: Entity,
-    kind: ZombieKind,
-    anim: Option<&ZombieAnim>,
-    link: Option<&ZombieAnimationPlayer>,
-    players: &mut Query<&mut AnimationPlayer>,
-    push: Vec3,
-    hit_at: Vec3,
-    stages: &CorpseStages,
-) {
-    // Without the graphs the body still has to die, or a kill that lands
-    // before they are built leaves a corpse walking and shootable.
-    let clip_seconds = match anim.filter(|_| stages.clip && CLIP_SHARE_BEFORE_RAGDOLL > 0.0) {
-        Some(anim) => {
-            let (clip, seconds) = anim.slot(kind).death(entity.to_bits() as usize);
-            if let Some(link) = link {
-                if let Ok(mut player) = players.get_mut(link.0) {
-                    player.stop_all();
-                    player.play(clip);
-                }
-            }
-            seconds
-        }
-        None => ZOMBIE_LIE_STILL_SECONDS,
-    };
+pub(crate) fn begin_death(commands: &mut Commands, entity: Entity, push: Vec3, hit_at: Vec3) {
     commands
         .entity(entity)
         .remove::<Zombie>()
         .remove::<Chase>()
-        .insert((
-            PlayingDeath {
-                until_handoff: clip_seconds * CLIP_SHARE_BEFORE_RAGDOLL,
-                total: clip_seconds * CLIP_SHARE_BEFORE_RAGDOLL,
-            },
-            DeathClipPlaying,
-            DeathImpulse { push, at: hit_at },
-        ));
+        .insert((PlayingDeath, DeathClipPlaying, DeathImpulse { push, at: hit_at }));
 }
 
-/// The clip gets the first moments — the stagger, the knee buckle — then
-/// physics takes the fall, so the body lands on whatever is actually there
-/// instead of clipping through a stair or a wall.
 pub(crate) fn death_logging() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("DEATH_LOG").is_ok())
 }
 
 pub(crate) fn update_death(
-    time: Res<Time>,
     stages: Res<CorpseStages>,
     mut commands: Commands,
-    mut dying: Query<(Entity, &mut PlayingDeath, Option<&ZombieAnimationPlayer>, Option<&ZombieHitboxBones>, &Transform)>,
-    players: Query<&AnimationPlayer>,
+    dying: Query<(Entity, Option<&ZombieHitboxBones>, &Transform), With<PlayingDeath>>,
     globals: Query<&GlobalTransform>,
 ) {
-    for (entity, mut death, link, bones, root) in &mut dying {
-        death.until_handoff -= time.delta_secs();
+    for (entity, bones, root) in &dying {
         if death_logging() {
-            let state = link
-                .and_then(|l| players.get(l.0).ok())
-                .map(|p| {
-                    let active: Vec<String> = p
-                        .playing_animations()
-                        .map(|(node, a)| format!("node{node:?} seek={:.3} done={}", a.seek_time(), a.is_finished()))
-                        .collect();
-                    if active.is_empty() { "NOTHING PLAYING".to_string() } else { active.join(", ") }
-                })
-                .unwrap_or_else(|| "no player link".to_string());
             let chest = bones
                 .and_then(|b| b.chest)
                 .and_then(|e| globals.get(e).ok())
                 .map(|g| g.translation().y - root.translation.y)
                 .unwrap_or(f32::NAN);
-            info!("[death] id={:?} t={:.2}s chest={chest:.3} {state}", entity, death.total - death.until_handoff);
+            info!("[death] id={:?} chest={chest:.3}", entity);
         }
-        if death.until_handoff > 0.0 {
-            continue;
-        }
-        // total is the share of the clip that played, so the rest of it is what
-        // physics owes before the extra run starts. Nothing played when the
-        // share is zero, and the division would be one too.
-        let rest_of_clip = if CLIP_SHARE_BEFORE_RAGDOLL > 0.0 {
-            death.total * (1.0 - CLIP_SHARE_BEFORE_RAGDOLL) / CLIP_SHARE_BEFORE_RAGDOLL
-        } else {
-            0.0
-        };
         let mut body = commands.entity(entity);
         body.remove::<PlayingDeath>();
         if stages.ragdoll {
-            body.insert(ReadyToRagdoll(rest_of_clip + RAGDOLL_AFTER_CLIP_SECONDS));
+            body.insert(ReadyToRagdoll(RAGDOLL_SECONDS));
         } else {
-            // Straight to settled: the clip put it where it is and nothing
-            // else is going to move it.
+            // Straight to settled: nothing is going to move it.
             body.insert(CorpseSettled);
         }
     }

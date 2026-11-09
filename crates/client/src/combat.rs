@@ -6,7 +6,6 @@ use shared::player::GameLayer;
 use crate::dismember::LimbDamage;
 use crate::wounds::{ZombieWounds, WOUND_REACH};
 use crate::death::begin_death;
-use crate::CorpseStages;
 use crate::ragdoll::{DeathClipPlaying, DEATH_PUSH_SPEED};
 use crate::zombie_reaction::CorpseHit;
 use crate::map::*;
@@ -15,7 +14,7 @@ use shared::{
     resolve_bone_world_positions, zombie_hit_damage_ray, zombie_hit_nearest_region, BoneWorldPositions, FireShot,
     GameOver, GameStateEvent, Health, KnockbackVelocity,
     Player, PlayerDied, RequestRestart, SetDamageMultiplier,
-    ShotConfirmed, ShotFx, Zombie, ZombieAnim, ZombieAnimationPlayer, ZombieHitboxBones, ZombieKind,
+    ShotConfirmed, ShotFx, Zombie, ZombieAnimationPlayer, ZombieHitboxBones, ZombieKind,
     KNOCKBACK_FORCE,
     MAX_SHOT_DISTANCE, Scenario,
     ZOMBIE_REST_HEIGHT, PLAYER_THREAT_PER_SHOT, ZOMBIE_OUTER_HEIGHT, ZOMBIE_OUTER_RADIUS, ZOMBIE_RESPAWN_DELAY,
@@ -50,12 +49,9 @@ pub(crate) fn handle_fire_shot(
         ),
         With<Zombie>,
     >,
-    anim: Option<Res<ZombieAnim>>,
-    mut anim_players: Query<&mut AnimationPlayer>,
     mut respawns: ResMut<PendingRespawns>,
     mut threats: Query<&mut PlayerThreat>,
     damage_multiplier: Res<DamageMultiplierServer>,
-    corpse_stages: Res<CorpseStages>,
     mut limb_damage: ResMut<LimbDamage>,
     dying: Query<
         (Entity, &ZombieHitboxBones),
@@ -200,17 +196,13 @@ pub(crate) fn handle_fire_shot(
             );
             continue;
         }
-        if let Ok((_, _, _, mut health, mut knockback, kind, link)) = zombies.get_mut(entity) {
+        if let Ok((_, _, _, mut health, mut knockback, _, _)) = zombies.get_mut(entity) {
             health.0 -= damage;
             let killed = health.0 <= 0.0;
             if killed {
                 begin_death(
                     &mut commands,
                     entity,
-                    kind.copied().unwrap_or_default(),
-                    anim.as_deref(),
-                    link,
-                    &mut anim_players,
                     // Flat, so a body is pushed over rather than into the
                     // floor, and scaled by what hit it -- clamped because a
                     // headshot's damage is infinity and would come out as a
@@ -219,7 +211,6 @@ pub(crate) fn handle_fire_shot(
                         * DEATH_PUSH_SPEED
                         * (damage / shared::HEAD_DAMAGE).clamp(0.6, 2.0),
                     hit_point,
-                    &corpse_stages,
                 );
                 respawns.0.push(PendingRespawn { timer: ZOMBIE_RESPAWN_DELAY });
             } else {

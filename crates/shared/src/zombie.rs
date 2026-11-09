@@ -318,14 +318,13 @@ pub fn zombie_kind_mesh_path(kind: ZombieKind) -> &'static str {
     }
 }
 
-/// The same thirteen in every file, so the tables below need no match.
+/// The same ten in every file, so the tables below need no match.
 ///
 /// Mixamo's two zombie packs hold thirty-six between them; these are the
-/// ones the game dispatches. Bevy reloads the whole file per animation
-/// label, so the other twenty-three would be paid for on every load and
-/// played never. They stay in `zombie_assets/zombies/_mixamo/*/raw/`.
+/// ones the game dispatches. The rest stay in the source glb, which
+/// `pack_for_game.js` trims on the way out.
 pub fn zombie_kind_clip_count(_kind: ZombieKind) -> usize {
-    13
+    10
 }
 
 pub const ZOMBIE_LIMP_HEALTH_FRACTION: f32 = 0.6;
@@ -337,32 +336,17 @@ pub struct ZombieWalkVariant(pub Option<AnimationNodeIndex>);
 /// animations in alphabetical order -- not the order they were handed to
 /// it. Read off the built files rather than assumed:
 ///
-///   0 bite        4 death_01    8 idle_02    12 walk_limp
-///   1 bite_02     5 death_02    9 run
-///   2 crawl       6 death_03   10 walk
-///   3 crawl_02    7 idle       11 walk_02
+///   0 bite       3 crawl_02   6 run       9 walk_limp
+///   1 bite_02    4 idle       7 walk
+///   2 crawl      5 idle_02    8 walk_02
 pub fn zombie_kind_healthy_walk_clips(_kind: ZombieKind) -> &'static [usize] {
-    &[10, 11]
+    &[7, 8]
 }
 
 /// One only: Mixamo's zombie set has a single dragging walk, the pack's
 /// "Creeping Zombie Walk", against two upright ones.
 pub fn zombie_kind_limping_walk_clips(_kind: ZombieKind) -> &'static [usize] {
-    &[12]
-}
-
-/// Clip index, and how long to let it run before physics takes the body.
-///
-/// These are the clip lengths, so each death plays out in full. Measured from
-/// the chest bone, clips 21 to 24 hold the body upright for the first 1.2 to
-/// 1.7 seconds, so the fall lands late in the clip either way.
-pub fn zombie_kind_death_clips(_kind: ZombieKind) -> &'static [(usize, f32)] {
-    // Three, where the Meshy set had eight. Mixamo's whole zombie library
-    // holds exactly three clips that end on the floor -- hit and fall back,
-    // hit and fall forward, stumble right and fall. The seconds are the
-    // clip lengths, read off the built file, so each plays out before
-    // physics takes the body.
-    &[(4, 2.83), (5, 3.17), (6, 3.87)]
+    &[9]
 }
 
 /// Spent: the ragdoll itself now runs on for seconds after the clip, so the
@@ -371,7 +355,7 @@ pub const ZOMBIE_LIE_STILL_SECONDS: f32 = 0.0;
 
 /// Idle, Walk, Run, Crawl, Bite -- in `ZombiePose::clip_slot` order.
 pub fn zombie_kind_pose_clips(_kind: ZombieKind) -> [usize; ZombiePose::COUNT] {
-    [7, 10, 9, 2, 0]
+    [4, 7, 6, 2, 0]
 }
 
 /// A crawl and a faster one. Every kind has both now, so none of them falls
@@ -432,7 +416,6 @@ impl ZombiePose {
 pub struct ZombieKindAnim {
     pub graph: Handle<AnimationGraph>,
     poses: [AnimationNodeIndex; ZombiePose::COUNT],
-    deaths: Vec<(AnimationNodeIndex, f32)>,
     crawls: Vec<AnimationNodeIndex>,
     healthy_walks: Vec<AnimationNodeIndex>,
     limping_walks: Vec<AnimationNodeIndex>,
@@ -441,10 +424,6 @@ pub struct ZombieKindAnim {
 impl ZombieKindAnim {
     pub fn node(&self, pose: ZombiePose) -> AnimationNodeIndex {
         self.poses[pose.clip_slot()]
-    }
-
-    pub fn death(&self, seed: usize) -> (AnimationNodeIndex, f32) {
-        self.deaths[seed % self.deaths.len()]
     }
 
     pub fn crawl(&self, seed: usize) -> AnimationNodeIndex {
@@ -487,17 +466,13 @@ impl ZombieAnim {
             let root = graph.root;
             let poses = zombie_kind_pose_clips(kind)
                 .map(|index| graph.add_clip(load_clip(kind, index), 1.0, root));
-            let deaths = zombie_kind_death_clips(kind)
-                .iter()
-                .map(|&(index, seconds)| (graph.add_clip(load_clip(kind, index), 1.0, root), seconds))
-                .collect();
             let mut add_walks = |clips: &[usize]| -> Vec<AnimationNodeIndex> {
                 clips.iter().map(|&index| graph.add_clip(load_clip(kind, index), 1.0, root)).collect()
             };
             let crawls = add_walks(zombie_kind_crawl_clips(kind));
             let healthy_walks = add_walks(zombie_kind_healthy_walk_clips(kind));
             let limping_walks = add_walks(zombie_kind_limping_walk_clips(kind));
-            ZombieKindAnim { graph: graphs.add(graph), poses, deaths, crawls, healthy_walks, limping_walks }
+            ZombieKindAnim { graph: graphs.add(graph), poses, crawls, healthy_walks, limping_walks }
         };
         Self { kinds: ZombieKind::ALL.map(&mut build_kind) }
     }

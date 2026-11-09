@@ -89,8 +89,6 @@ impl Default for ZombieWalk {
 /// outermost -- with it off the body simply stays.
 #[derive(Resource)]
 pub(crate) struct CorpseStages {
-    /// The stagger and the knee buckle, from the model's own death clip.
-    pub(crate) clip: bool,
     /// Physics taking the fall, so the body lands on what is actually there.
     pub(crate) ragdoll: bool,
     /// A pause where it simply lies, before anything starts removing it.
@@ -101,7 +99,7 @@ pub(crate) struct CorpseStages {
 
 impl Default for CorpseStages {
     fn default() -> Self {
-        Self { clip: true, ragdoll: true, linger: false, remove: true }
+        Self { ragdoll: true, linger: false, remove: true }
     }
 }
 
