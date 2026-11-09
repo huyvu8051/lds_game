@@ -241,13 +241,14 @@ fn conforming_stain_mesh(
     if indices.is_empty() {
         return None;
     }
-    Some(
-        Mesh::new(PrimitiveTopology::TriangleList, crate::gltf_usages())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-            .with_inserted_indices(Indices::U32(indices)),
-    )
+    let mesh = Mesh::new(PrimitiveTopology::TriangleList, crate::gltf_usages())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+        .with_inserted_indices(Indices::U32(indices));
+    // Or the normal map is dropped on the way out: the extractor only keeps
+    // one for a mesh that has tangents to orient it by.
+    Some(mesh.with_generated_tangents().ok()?)
 }
 
 pub(crate) fn spawn_blood_stain(

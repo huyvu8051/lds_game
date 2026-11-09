@@ -7,6 +7,16 @@ use crate::*;
 #[derive(Resource)]
 pub(crate) struct SceneRenderTarget(pub(crate) Handle<Image>);
 
+/// A primitive with tangents, which the primitives do not come with.
+///
+/// `extract_mesh` keeps a normal map only for a mesh that has tangents to
+/// orient it by, so a quad without them silently drops the map rather than
+/// failing.
+fn tangented(shape: impl Into<Mesh>) -> Mesh {
+    let mesh: Mesh = shape.into();
+    mesh.with_generated_tangents().expect("a primitive quad has positions, normals and uvs")
+}
+
 pub(crate) fn setup_common(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
@@ -162,12 +172,18 @@ pub(crate) fn setup_common(
             cull_mode: None,
             ..default()
         }),
-        floor_stain_mesh: meshes.add(Rectangle::new(BLOOD_FLOOR_STAIN_SIZE, BLOOD_FLOOR_STAIN_SIZE)),
+        floor_stain_mesh: meshes.add(tangented(Rectangle::new(BLOOD_FLOOR_STAIN_SIZE, BLOOD_FLOOR_STAIN_SIZE))),
         stain_materials: (0..BLOOD_STAIN_VARIANTS)
             .map(|i| {
                 let base = StandardMaterial {
                     base_color: Color::srgba(1.0, 0.42, 0.38, 0.92),
                     base_color_texture: Some(asset_server.load(format!("textures/blood/splatter_{i}.png"))),
+                    // Derived from the splatter's own alpha by
+                    // zombie_assets/tools/normal_from_height.py: the shape is
+                    // the height, so the gradient lands on the rim of the mark
+                    // and the middle stays flat. That rim catching the light
+                    // is what stops it reading as a sticker.
+                    normal_map_texture: Some(asset_server.load(format!("textures/blood/splatter_{i}_normal.png"))),
                     alpha_mode: AlphaMode::Blend,
                     perceptual_roughness: 0.12,
                     metallic: 0.0,
@@ -182,8 +198,8 @@ pub(crate) fn setup_common(
                 crate::bullet_holes::fade_ladder(&mut materials, base, BLOOD_STAIN_FADE_STEPS)
             })
             .collect(),
-        wall_stain_mesh: meshes.add(Rectangle::new(BLOOD_WALL_STAIN_SIZE, BLOOD_WALL_STAIN_SIZE)),
-        droplet_stain_mesh: meshes.add(Rectangle::new(BLOOD_DROPLET_STAIN_SIZE, BLOOD_DROPLET_STAIN_SIZE)),
+        wall_stain_mesh: meshes.add(tangented(Rectangle::new(BLOOD_WALL_STAIN_SIZE, BLOOD_WALL_STAIN_SIZE))),
+        droplet_stain_mesh: meshes.add(tangented(Rectangle::new(BLOOD_DROPLET_STAIN_SIZE, BLOOD_DROPLET_STAIN_SIZE))),
         burst_mesh: meshes.add(Rectangle::new(BLOOD_BURST_SIZE, BLOOD_BURST_SIZE)),
         // Generated, not loaded. The burst used to borrow splatter_{i}.png --
         // the dried stain the floor gets -- and grow it while fading, which
