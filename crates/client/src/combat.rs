@@ -5,7 +5,7 @@ use shared::player::GameLayer;
 
 use crate::dismember::LimbDamage;
 use crate::wounds::{ZombieWounds, WOUND_REACH};
-use crate::dissolve::begin_death;
+use crate::death::begin_death;
 use crate::CorpseStages;
 use crate::ragdoll::{DeathClipPlaying, DEATH_PUSH_SPEED};
 use crate::zombie_reaction::CorpseHit;
@@ -236,6 +236,16 @@ pub(crate) fn handle_fire_shot(
         return;
     };
     if zombies.contains(hit.entity) {
+        return;
+    }
+    // A round that ends in a body leaves blood, not a chipped wall. The
+    // corpse's own path has already fired -- `CorpseHit` above, which bleeds
+    // it and marks it -- and this one would put an impact decal, sparks and
+    // a hit marker meant for stone on top of that.
+    //
+    // It only started happening when corpses became cover: before that the
+    // shot carried through and the mark landed on whatever was behind.
+    if stops(hit.entity) {
         return;
     }
 
