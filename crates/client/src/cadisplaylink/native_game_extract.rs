@@ -419,6 +419,9 @@ pub fn extract_render_snapshot(
             position: transform.translation().to_array(),
             color: [c.red, c.green, c.blue],
             range: light.range,
+            // The per-shot falloff is multiplied into this, so dropping it
+            // threw away both how bright the flash is and how it fades.
+            intensity: light.intensity,
             casts_shadows: light.shadow_maps_enabled,
         }
     });
