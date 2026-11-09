@@ -38,6 +38,58 @@ const BURST_BLOBS: usize = 26;
 /// falloff inside the texture rather than clipped at the edge.
 const BURST_REACH: f32 = 0.86;
 
+/// How far a blob is drawn out behind itself, per unit of speed.
+///
+/// A droplet moving fast is not a circle: it is a streak pointing back the
+/// way it came, and that one fact is most of the difference between a spray
+/// and a handful of beads. Asymmetric -- the tail is the stretch, the nose
+/// keeps a quarter of it -- because a drop leaves its trail behind, not in
+/// front.
+const BURST_STRETCH: f32 = 4.2;
+
+/// How sharply the tail narrows to a point.
+///
+/// An ellipse stretched along its travel is longer but still blunt at both
+/// ends, which reads as a grain of rice. A thrown drop is a comet: round at
+/// the head, drawn to nothing at the tail. The width is tapered along the
+/// axis rather than the length being raised again -- past a point, more
+/// length on a blunt shape just makes a longer grain of rice.
+const BURST_TAIL_POINT: f32 = 1.8;
+
+/// What fraction of its own travel a blob's tail may fill. Under one, so
+/// there is always clear space between the tip of a tail and the centre.
+const BURST_TAIL_ROOM: f32 = 0.62;
+/// And the nose. Pointed too, so a streak is a spindle rather than a
+/// tadpole -- but less sharply than the tail, which is the only thing left
+/// saying which way the drop was going.
+const BURST_NOSE_POINT: f32 = 1.25;
+
+/// The faint wide half of a streak, against its dense core.
+///
+/// One falloff gives one flat shape. Two -- a wide soft one at this weight
+/// and a narrow hard one at full -- give a drop a thick middle and a thin
+/// edge, which is the only depth available when the colour is a constant
+/// and the shape lives in the alpha.
+const BURST_HALO: f32 = 0.5;
+const BURST_HALO_FALLOFF: f32 = 1.4;
+const BURST_CORE_FALLOFF: f32 = 5.0;
+
+/// How far the rim wanders from a circle, by the last frame.
+///
+/// Two octaves around the blob's own angle. Scaled by life so a blob starts
+/// whole and comes apart, rather than being ragged from the first frame
+/// where nothing has had time to tear yet.
+const BURST_TEAR: f32 = 0.45;
+
+/// The mass at the point of impact, as a fraction of the half-width, and how
+/// much of the sequence it survives.
+///
+/// Without it the first frame is already twenty-six separate dots, which
+/// reads as a shotgun pattern. Blood leaves a wound as one body and breaks
+/// up on the way out.
+const BURST_CORE_RADIUS: f32 = 0.30;
+const BURST_CORE_LIFE: f32 = 0.45;
+
 /// One deterministic stream, so a given variant is the same every run and a
 /// frame can be regenerated without the sequence shifting under it.
 fn hash01(seed: u32) -> f32 {
@@ -51,6 +103,8 @@ fn hash01(seed: u32) -> f32 {
 struct Blob {
     /// Direction out from the centre.
     dir: Vec2,
+    /// Its own phase for the torn rim, so two blobs never tear alike.
+    seed: f32,
     /// How far along `BURST_REACH` this one gets, and how fast it leaves.
     reach: f32,
     speed: f32,
@@ -68,6 +122,7 @@ fn blobs_for(variant: usize) -> Vec<Blob> {
             let t = hash01(s + 7);
             Blob {
                 dir: Vec2::new(ops::cos(angle), ops::sin(angle)),
+                seed: hash01(s + 23) * std::f32::consts::TAU,
                 reach: t * t,
                 speed: 0.55 + hash01(s + 13) * 0.45,
                 radius: 0.07 + (1.0 - t) * 0.17 + hash01(s + 19) * 0.05,
@@ -76,11 +131,46 @@ fn blobs_for(variant: usize) -> Vec<Blob> {
         .collect()
 }
 
+/// A wide faint shoulder with a dense middle, from one distance.
+///
+/// `e` is one at the centre of a shape and zero at its rim.
+fn depth(e: f32) -> f32 {
+    let halo = e.powf(BURST_HALO_FALLOFF) * BURST_HALO;
+    let core = e.powf(BURST_CORE_FALLOFF);
+    halo.max(core)
+}
+
+/// How far the rim sits from a circle at this angle: two octaves, growing
+/// with life. The same idea as the wound shader's torn edge, which moves a
+/// boundary in and out rather than fading it, and for the same reason -- a
+/// fading disc reads as a disc.
+fn tear_at(angle: f32, seed: f32, life: f32) -> f32 {
+    let n = ops::sin(angle * 5.0 + seed) * 0.6 + ops::sin(angle * 11.0 + seed * 2.3) * 0.4;
+    (1.0 + n * BURST_TEAR * life).max(0.15)
+}
+
 /// One frame of the sequence, `step` of `BURST_FRAMES`.
 ///
 /// White with an alpha shape: the material carries the colour, so the blood's
 /// own red is one constant rather than four variants of sixteen frames.
 fn burst_frame(variant: usize, step: usize, size: u32) -> Image {
+    Image::new(
+        Extent3d { width: size, height: size, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        burst_frame_rgba(variant, step, size),
+        TextureFormat::Rgba8UnormSrgb,
+        // Not RENDER_WORLD: the native extractor reads image.data, and a
+        // frame whose CPU copy was dropped draws as an untextured square.
+        crate::gltf_usages(),
+    )
+}
+
+/// The pixels of one frame, with no engine in the way.
+///
+/// Split out so the sequence can be looked at without starting the game --
+/// judging a flipbook by firing a rifle at a wall and squinting is how the
+/// old one stayed a growing decal for as long as it did.
+pub(crate) fn burst_frame_rgba(variant: usize, step: usize, size: u32) -> Vec<u8> {
     let blobs = blobs_for(variant);
     let life = step as f32 / (BURST_FRAMES - 1).max(1) as f32;
     // Out fast, then coasting: a spray is given all its speed at once and
@@ -97,6 +187,20 @@ fn burst_frame(variant: usize, step: usize, size: u32) -> Image {
             let px = (x as f32 - centre) / centre;
             let py = (y as f32 - centre) / centre;
             let mut alpha: f32 = 0.0;
+
+            // The mass still at the wound. It goes early, so what is left is
+            // the spray -- but for the first frames it is what holds the
+            // separate blobs together into one torn shape.
+            let core = (1.0 - life / BURST_CORE_LIFE).max(0.0);
+            if core > 0.0 {
+                let angle = py.atan2(px);
+                let r = BURST_CORE_RADIUS * core * tear_at(angle, 0.0, life);
+                let d = (px * px + py * py).sqrt() / r.max(1e-4);
+                if d < 1.0 {
+                    alpha = alpha.max(depth(1.0 - d));
+                }
+            }
+
             for blob in &blobs {
                 let travel = blob.reach * BURST_REACH * eased * blob.speed;
                 let at = blob.dir * travel;
@@ -104,14 +208,44 @@ fn burst_frame(variant: usize, step: usize, size: u32) -> Image {
                 if r <= 1e-4 {
                     continue;
                 }
-                let d = ((px - at.x).powi(2) + (py - at.y).powi(2)).sqrt() / r;
+                // Into the blob's own frame: along its travel, and across it.
+                let rel = Vec2::new(px - at.x, py - at.y);
+                let along = rel.dot(blob.dir);
+                let across = rel.dot(Vec2::new(-blob.dir.y, blob.dir.x));
+                // Capped against how far this blob has actually travelled.
+                // Without that the tail is longer than the trip and reaches
+                // back to the origin -- twenty-six of them converging on one
+                // point is a sparkle, not a spray, and the first frame is
+                // the worst of it because nothing has moved yet.
+                let room = travel * BURST_TAIL_ROOM / r;
+                let stretch = (1.0 + blob.speed * eased * BURST_STRETCH).min(1.0 + room);
+                // Behind, mostly. A drop trails its tail, it does not lead
+                // with one.
+                let axis = if along < 0.0 { stretch } else { 1.0 + (stretch - 1.0) * 0.25 };
+                let torn = r * tear_at(across.atan2(along), blob.seed, life);
+                // Along the axis, -1 at the tip of the tail and 1 at the nose.
+                let u = along / (torn * axis);
+                if u.abs() >= 1.0 {
+                    continue;
+                }
+                // And the width at that point. Both ends close, but the tail
+                // closes on a higher power, so it comes to a point while the
+                // nose stays round.
+                let edge = (1.0 - u.abs()).max(0.0);
+                let taper = if along < 0.0 {
+                    edge.powf(BURST_TAIL_POINT)
+                } else {
+                    edge.powf(BURST_NOSE_POINT)
+                };
+                let w = torn * taper;
+                if w <= 1e-4 {
+                    continue;
+                }
+                let d = ((across / w).powi(2) + u * u).sqrt();
                 if d >= 1.0 {
                     continue;
                 }
-                // Cubed falloff: a solid core with the softness spent at the
-                // rim, the same shape the droplet sprite uses.
-                let e = 1.0 - d;
-                alpha = alpha.max(e * e * e);
+                alpha = alpha.max(depth(1.0 - d));
             }
             let i = ((y * size + x) * 4) as usize;
             data[i] = 255;
@@ -120,15 +254,7 @@ fn burst_frame(variant: usize, step: usize, size: u32) -> Image {
             data[i + 3] = (alpha.clamp(0.0, 1.0) * 255.0) as u8;
         }
     }
-    Image::new(
-        Extent3d { width: size, height: size, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        // Not RENDER_WORLD: the native extractor reads image.data, and a
-        // frame whose CPU copy was dropped draws as an untextured square.
-        crate::gltf_usages(),
-    )
+    data
 }
 
 /// Every frame of every variant, as materials ready to swap between.
@@ -192,3 +318,37 @@ pub(crate) fn burst_frame_index(life: f32) -> usize {
     ((life.clamp(0.0, 1.0) * BURST_FRAMES as f32) as usize).min(BURST_FRAMES - 1)
 }
 
+
+/// Writes the whole sequence as one contact sheet, for looking at.
+///
+///     BURST_SHEET=/tmp/burst.png cargo test -p client burst_sheet -- --nocapture
+#[cfg(test)]
+mod preview {
+    use super::*;
+
+    #[test]
+    fn burst_sheet() {
+        let Ok(out) = std::env::var("BURST_SHEET") else { return };
+        let size = BURST_FRAME_SIZE;
+        let cols = BURST_FRAMES as u32;
+        let rows = 4u32;
+        let mut sheet = vec![0u8; (size * cols * size * rows * 4) as usize];
+        for variant in 0..rows as usize {
+            for step in 0..BURST_FRAMES {
+                let frame = burst_frame_rgba(variant, step, size);
+                for y in 0..size {
+                    for x in 0..size {
+                        let src = ((y * size + x) * 4) as usize;
+                        let dx = step as u32 * size + x;
+                        let dy = variant as u32 * size + y;
+                        let dst = ((dy * size * cols + dx) * 4) as usize;
+                        sheet[dst..dst + 4].copy_from_slice(&frame[src..src + 4]);
+                    }
+                }
+            }
+        }
+        image::save_buffer(&out, &sheet, size * cols, size * rows, image::ColorType::Rgba8)
+            .expect("could not write the contact sheet");
+        println!("wrote {out}");
+    }
+}
