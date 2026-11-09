@@ -33,7 +33,6 @@ pub(crate) struct PersistedSettings {
     pub(crate) corpse_clip: Option<bool>,
     pub(crate) corpse_ragdoll: Option<bool>,
     pub(crate) corpse_linger: Option<bool>,
-    pub(crate) corpse_dissolve: Option<bool>,
     pub(crate) corpse_remove: Option<bool>,
     pub(crate) weapon_spawn: Option<Vec<bool>>,
     pub(crate) item_spawn: Option<Vec<bool>>,
@@ -257,15 +256,13 @@ fn apply_settings_to_world(world: &mut World, settings: &PersistedSettings) {
             (settings.corpse_clip, 0),
             (settings.corpse_ragdoll, 1),
             (settings.corpse_linger, 2),
-            (settings.corpse_dissolve, 3),
-            (settings.corpse_remove, 4),
+            (settings.corpse_remove, 3),
         ] {
             let Some(on) = saved else { continue };
             match field {
                 0 => stages.clip = on,
                 1 => stages.ragdoll = on,
                 2 => stages.linger = on,
-                3 => stages.dissolve = on,
                 _ => stages.remove = on,
             }
         }
@@ -422,7 +419,6 @@ fn read_settings_from_world(world: &World) -> PersistedSettings {
         corpse_clip: world.get_resource::<CorpseStages>().map(|r| r.clip),
         corpse_ragdoll: world.get_resource::<CorpseStages>().map(|r| r.ragdoll),
         corpse_linger: world.get_resource::<CorpseStages>().map(|r| r.linger),
-        corpse_dissolve: world.get_resource::<CorpseStages>().map(|r| r.dissolve),
         corpse_remove: world.get_resource::<CorpseStages>().map(|r| r.remove),
         weapon_spawn: world.get_resource::<WeaponSpawnEnabled>().map(|r| r.0.to_vec()),
         item_spawn: world

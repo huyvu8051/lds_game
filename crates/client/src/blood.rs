@@ -93,7 +93,7 @@ pub(crate) fn spawn_blood_effects(
     // stood 4cm clear of the torso at its edges and crossed the silhouette,
     // which is what read as pasted-on -- and the games this is modelled on
     // do not keep wounds on a body either, because the body is gone before
-    // anyone can look. Here it dissolves 1.1s after it stops moving.
+    // anyone can look. Here it is gone five seconds after it falls.
     //
     // The exit wound is a stain on whatever is behind the target, so it goes
     // with the stains rather than with the spray.

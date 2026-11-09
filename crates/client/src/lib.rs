@@ -123,8 +123,8 @@ use explosion::*;
 use ragdoll::*;
 use viewmodel_body::*;
 
-mod dissolve;
-use dissolve::*;
+mod death;
+use death::*;
 
 mod damage_overlay;
 use damage_overlay::*;
@@ -1542,7 +1542,6 @@ app.init_resource::<MagazineInHand>()
                     settle_corpse,
                 )
                     .chain(),
-                update_dissolve,
                 )
                     .chain(),
             )

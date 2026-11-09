@@ -512,8 +512,9 @@ pub const ZOMBIE_RUN_DISTANCE: f32 = 20.0;
 ///
 /// `Zombie` is removed the moment one dies -- it has to be, or a corpse would
 /// still be chased, shot at and counted. The renderer asks a different
-/// question: it wants the mesh drawn right through the death clip, the
-/// ragdoll and the dissolve, so it asks this instead.
+/// question: it wants the mesh drawn right through the death clip and the
+/// ragdoll, up to the moment the body is taken away, so it asks this
+/// instead.
 #[derive(Component)]
 pub struct ZombieBody;
 

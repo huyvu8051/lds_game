@@ -105,9 +105,9 @@ fn facing(normal: Vec3, seed: f32) -> Quat {
 /// -- riding whatever it landed on.
 ///
 /// A hole is a world point otherwise, and the things worth shooting are not
-/// all still: a corpse is cover now, so rounds end in one, and a body that
-/// dissolves 1.1s after it settles would leave its holes hanging for the
-/// other forty-four seconds of their life. Spent casings, dropped magazines
+/// all still: a corpse is cover now, so rounds end in one, and a body gone
+/// five seconds after it falls would leave its holes hanging for the other
+/// forty of their life. Spent casings, dropped magazines
 /// and a rolling grenade are the same problem in miniature. This is the
 /// lesson the blood learned first, and `world_filter` in `blood.rs` is the
 /// other half of it: blood declines to land on anything that moves, while a

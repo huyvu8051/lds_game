@@ -419,7 +419,6 @@ pub(crate) fn spawn_settings_menu(commands: &mut Commands) {
                     spawn_cheat_toggle_button(row, "Clip", CorpseStageButton(CorpseStage::Clip));
                     spawn_cheat_toggle_button(row, "Ragdoll", CorpseStageButton(CorpseStage::Ragdoll));
                     spawn_cheat_toggle_button(row, "Linger", CorpseStageButton(CorpseStage::Linger));
-                    spawn_cheat_toggle_button(row, "Dissolve", CorpseStageButton(CorpseStage::Dissolve));
                     spawn_cheat_toggle_button(row, "Remove", CorpseStageButton(CorpseStage::Remove));
                 });
                 // Taking a fall apart. Each one removes a reason the body
@@ -1068,7 +1067,6 @@ pub(crate) enum CorpseStage {
     Clip,
     Ragdoll,
     Linger,
-    Dissolve,
     Remove,
 }
 
@@ -1080,7 +1078,6 @@ fn stage_of(stages: &mut CorpseStages, which: CorpseStage) -> &mut bool {
         CorpseStage::Clip => &mut stages.clip,
         CorpseStage::Ragdoll => &mut stages.ragdoll,
         CorpseStage::Linger => &mut stages.linger,
-        CorpseStage::Dissolve => &mut stages.dissolve,
         CorpseStage::Remove => &mut stages.remove,
     }
 }
