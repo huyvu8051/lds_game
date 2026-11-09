@@ -233,6 +233,13 @@ struct BoneLink {
     parent_slot: Option<usize>,
     joint: JointKind,
     radius: f32,
+    /// How far this capsule reaches when nothing below it has a body.
+    ///
+    /// A capsule normally takes its length from the next link down. The
+    /// forearm has no link below it any more -- the hand is not simulated --
+    /// so without this it would fall back to the stub length a true leaf
+    /// gets and end at the elbow in a nub.
+    tip: Option<Entity>,
 }
 
 fn bone_links(bones: &ZombieHitboxBones, severed: Option<&SeveredParts>) -> Option<Vec<BoneLink>> {
@@ -240,31 +247,40 @@ fn bone_links(bones: &ZombieHitboxBones, severed: Option<&SeveredParts>) -> Opti
     let radius_limb = LIMB_HITBOX_RADIUS;
     let radius_head = HEAD_HITBOX_RADIUS;
 
-    let mut links = Vec::with_capacity(15);
-    let mut push = |bone: Option<Entity>, parent_slot, joint, radius| -> Option<usize> {
+    let mut links = Vec::with_capacity(11);
+    let mut push = |bone: Option<Entity>, parent_slot, joint, radius, tip| -> Option<usize> {
         let bone = bone?;
         if is_severed(severed, bones, bone) {
             return None;
         }
-        links.push(BoneLink { bone, parent_slot, joint, radius });
+        links.push(BoneLink { bone, parent_slot, joint, radius, tip });
         Some(links.len() - 1)
     };
 
-    let belly = push(bones.belly, None, JointKind::Spine, radius_torso)?;
-    let chest = push(bones.chest, Some(belly), JointKind::Spine, radius_torso)?;
-    push(bones.head, Some(chest), JointKind::Spine, radius_head);
+    let belly = push(bones.belly, None, JointKind::Spine, radius_torso, None)?;
+    let chest = push(bones.chest, Some(belly), JointKind::Spine, radius_torso, None)?;
+    push(bones.head, Some(chest), JointKind::Spine, radius_head, None);
 
+    // Two bodies a limb, not three. The hand and the foot used to be
+    // simulated capsules of their own; they are carried by the forearm's and
+    // the shin's instead, which is four bodies and four joints off every
+    // corpse -- better than a quarter of the solver's work on a pile of
+    // them. What is lost is a dead hand flopping at the wrist, which is not
+    // what anyone is looking at. The hitbox table still has them, so a hand
+    // can still be shot.
     for arm in [&bones.left_arm, &bones.right_arm] {
         let mut parent = chest;
-        for (depth, joint) in [JointKind::Shoulder, JointKind::Elbow, JointKind::Elbow].into_iter().enumerate() {
-            let Some(slot) = push(arm[depth], Some(parent), joint, radius_limb) else { break };
+        for (depth, joint) in [JointKind::Shoulder, JointKind::Elbow].into_iter().enumerate() {
+            let tip = if depth == 1 { arm[2] } else { None };
+            let Some(slot) = push(arm[depth], Some(parent), joint, radius_limb, tip) else { break };
             parent = slot;
         }
     }
     for leg in [&bones.left_leg, &bones.right_leg] {
         let mut parent = belly;
-        for (depth, joint) in [JointKind::Hip, JointKind::Knee, JointKind::Knee].into_iter().enumerate() {
-            let Some(slot) = push(leg[depth], Some(parent), joint, radius_limb) else { break };
+        for (depth, joint) in [JointKind::Hip, JointKind::Knee].into_iter().enumerate() {
+            let tip = if depth == 1 { leg[2] } else { None };
+            let Some(slot) = push(leg[depth], Some(parent), joint, radius_limb, tip) else { break };
             parent = slot;
         }
     }
@@ -370,6 +386,7 @@ pub(crate) fn spawn_what_was_armed_last_frame(
                 .find(|child| child.parent_slot == Some(slot))
                 .and_then(|child| globals.get(child.bone).ok())
                 .map(|child| child.translation())
+                .or_else(|| link.tip.and_then(|tip| globals.get(tip).ok()).map(|g| g.translation()))
                 .unwrap_or_else(|| position + rotation * Vec3::Y * LEAF_BONE_LENGTH);
             let span = tail - position;
             let length = span.length().max(MIN_BONE_LENGTH);
@@ -602,6 +619,18 @@ pub(crate) fn drive_muscles(
     let dt = time.delta_secs();
     pulls.clear();
     for (body, mut muscle, rotation, spin) in &mut muscles {
+        // Spent, and staying spent. The grip drains to nothing at
+        // MUSCLE_SECONDS, and with no reflex holding a limb out every term
+        // below comes to zero -- which the torque already is, because the
+        // pass clears them all before it accumulates. A body has four and a
+        // half seconds left after that, and this ran the whole servo for
+        // every bone of it, every frame, to arrive at nothing.
+        //
+        // `urgency` is rewritten each frame by `track_muscle_targets`, so a
+        // reflex that fires late still wakes the muscle back up.
+        if muscle.age > MUSCLE_SECONDS && muscle.urgency <= 1.0 {
+            continue;
+        }
         muscle.age += dt;
         let left = 1.0 - (muscle.age / MUSCLE_SECONDS).clamp(0.0, 1.0);
         // Squared, so the grip goes soft early and the last of it drains
