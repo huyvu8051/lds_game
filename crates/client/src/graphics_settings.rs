@@ -306,11 +306,16 @@ impl Default for LightQuality {
     }
 }
 
+/// Zero turns the point light off; 1 to 5 scale its brightness and nothing
+/// else. It was 3, which is a flat 40% off the muzzle flash in exchange for
+/// no saving at all -- the fragment still does every fetch and every
+/// multiply, it just arrives dimmer. Full, since that is what the dial at
+/// its top means.
 #[derive(Resource)]
 pub(crate) struct PointLightQuality(pub(crate) u8);
 impl Default for PointLightQuality {
     fn default() -> Self {
-        Self(if dynamic_lights_enabled() { 3 } else { 0 })
+        Self(if dynamic_lights_enabled() { 5 } else { 0 })
     }
 }
 

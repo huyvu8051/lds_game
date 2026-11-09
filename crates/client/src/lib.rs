@@ -458,8 +458,14 @@ const MUZZLE_EMBER_LIFETIME: f32 = 0.13;
 const MUZZLE_BLADE_CHANCE: f32 = 0.5;
 const MUZZLE_BLADE_WIDTH: f32 = 0.55;
 const MUZZLE_BLADE_LENGTH: f32 = 1.9;
-const MUZZLE_LIGHT_INTENSITY: f32 = 210_000.0;
-const MUZZLE_LIGHT_RANGE: f32 = 3.2;
+/// Lumens, scaled by the shot's own falloff. The renderer divides by its
+/// `POINT_LIGHT_REFERENCE_LUMENS` of 100000, so this is a gain of 3.2.
+const MUZZLE_LIGHT_INTENSITY: f32 = 320_000.0;
+/// Attenuation is `(1 - d/range)^2`, so range sets reach and near brightness
+/// together: at 3.2 a wall a metre away kept 0.47 of the light and one three
+/// metres away kept nothing at all, which is why the flash lit the barrel and
+/// not the room. At 10 those are 0.81 and 0.49.
+const MUZZLE_LIGHT_RANGE: f32 = 10.0;
 
 const TRACER_CHANCE: f32 = 0.8;
 const TRACER_SPEED: f32 = 380.0;
