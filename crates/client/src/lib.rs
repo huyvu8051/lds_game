@@ -516,13 +516,7 @@ const BARREL_TRAIL_MOVE_START: f32 = 2.5;
 const BARREL_TRAIL_MOVE_FADE: f32 = 5.5;
 const BARREL_TRAIL_FADE_SPEED: f32 = 6.0;
 
-const BLOOD_PARTICLE_COUNT: usize = 14;
-const BLOOD_PARTICLE_SPEED: f32 = 3.2;
-const BLOOD_PARTICLE_GRAVITY: f32 = -9.0;
-const BLOOD_PARTICLE_LIFETIME: f32 = 0.6;
-const BLOOD_PARTICLE_SIZE: f32 = 0.075;
 const BLOOD_DROPLET_TEXTURE_SIZE: u32 = 32;
-const MAX_BLOOD_PARTICLES: usize = 900;
 const BLOOD_FLOOR_STAIN_SIZE: f32 = 0.55;
 const BLOOD_STAIN_VARIANTS: usize = 4;
 /// As long as a bullet hole lasts, and for the same reason: there is no
@@ -535,7 +529,6 @@ const BLOOD_STAIN_LIFETIME: f32 = 45.0;
 /// budget takes whatever is nearest death first -- which, with a shorter
 /// life, is always these. A speck drains before a pool it would have
 /// evicted.
-const BLOOD_DROPLET_STAIN_LIFETIME: f32 = 10.0;
 
 /// How far a stain stands off the surface it is on. Millimetres, not the
 /// centimetre it used to be: a centimetre is visible as a sheet floating off
@@ -596,9 +589,6 @@ const BLOOD_BURST_START_SCALE: f32 = 0.35;
 const BLOOD_BURST_END_SCALE: f32 = 1.7;
 const BLOOD_BURST_NORMAL_OFFSET: f32 = 0.05;
 
-const BLOOD_EXIT_PARTICLE_COUNT: usize = 11;
-const BLOOD_EXIT_SPEED: f32 = 6.0;
-const BLOOD_EXIT_CONE: f32 = 0.38;
 const BLOOD_EXIT_WOUND_OFFSET: f32 = 0.3;
 const BLOOD_WALL_RAYCAST_DISTANCE: f32 = 4.5;
 const BLOOD_WALL_STAIN_SIZE: f32 = 0.42;
@@ -619,7 +609,6 @@ const BLOOD_MIST_DRIFT: f32 = 0.25;
 
 /// A droplet's own landing mark. Smaller than a wound's: this is one drop
 /// arriving, and the spray throws eleven of them.
-const BLOOD_DROPLET_STAIN_SIZE: f32 = 0.10;
 
 const BLOOD_FLOOR_RAYCAST_DISTANCE: f32 = 5.0;
 const BLOOD_FLOOR_STAIN_MIN: usize = 1;
@@ -1552,7 +1541,6 @@ app.init_resource::<MagazineInHand>()
                 despawn_muzzle_flashes,
                 update_bullet_tracers,
                 update_smoke,
-                update_blood_particles,
                 (
                     (update_blood_bursts, update_bullet_holes, merge_coincident_holes, update_impact_dust, update_casings, update_port_smoke),
                     (carry_reload_magazine, update_dropped_magazines),

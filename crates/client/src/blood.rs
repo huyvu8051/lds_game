@@ -4,12 +4,6 @@ use bevy::prelude::*;
 use crate::*;
 use shared::player::GameLayer;
 
-#[derive(Component)]
-pub(crate) struct BloodParticle {
-    pub(crate) velocity: Vec3,
-    pub(crate) remaining: f32,
-}
-
 /// What blood is allowed to land on: the world, and nothing that is passing
 /// through it.
 ///
@@ -36,10 +30,6 @@ pub(crate) struct BloodStain {
 
 #[derive(Resource)]
 pub(crate) struct BloodAssets {
-    pub(crate) particle_mesh: Handle<Mesh>,
-    pub(crate) particle_material: Handle<StandardMaterial>,
-    /// Smaller than the others: this is one droplet landing, not a wound.
-    pub(crate) droplet_stain_mesh: Handle<Mesh>,
     pub(crate) floor_stain_mesh: Handle<Mesh>,
     /// A fade ladder per variant, `[variant][step]` -- a shared handle per
     /// step rather than a material per stain, so everything at the same step
@@ -69,21 +59,6 @@ pub(crate) fn spawn_blood_effects(
 ) {
     if blood.spray {
         spawn_blood_burst(commands, blood_assets, hit_point, hit_normal, time.elapsed_secs() * 311.0);
-
-        for i in 0..BLOOD_PARTICLE_COUNT {
-            let seed = time.elapsed_secs() * 977.0 + i as f32 * 131.7;
-            let dir = Vec3::new(ops::sin(seed * 1.3), ops::sin(seed * 0.7).abs() * 0.6, ops::sin(seed * 2.1))
-                .normalize_or_zero();
-            commands.spawn((
-                Mesh3d(blood_assets.particle_mesh.clone()),
-                MeshMaterial3d(blood_assets.particle_material.clone()),
-                Transform::from_translation(hit_point),
-                BloodParticle {
-                    velocity: dir * BLOOD_PARTICLE_SPEED,
-                    remaining: BLOOD_PARTICLE_LIFETIME,
-                },
-            ));
-        }
     }
 
     if !blood.stains {
@@ -302,76 +277,6 @@ pub(crate) fn spawn_blood_stain(
     ));
 }
 
-pub(crate) fn update_blood_particles(
-    mut commands: Commands,
-    time: Res<Time>,
-    camera: Query<&GlobalTransform, With<FpsCamera>>,
-    spatial_query: SpatialQuery,
-    blood_assets: Res<BloodAssets>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    blood: Res<BloodEnabled>,
-    mut query: Query<(Entity, &mut Transform, &mut BloodParticle)>,
-) {
-    let dt = time.delta_secs();
-    let eye = camera.single().ok().map(|global| global.translation());
-    // A severance bleeds from both faces of the cut for over a second, so a
-    // few at once puts hundreds of these up. Oldest go first, as elsewhere.
-    let mut over_budget = query.iter().len().saturating_sub(MAX_BLOOD_PARTICLES);
-    for (entity, mut transform, mut particle) in &mut query {
-        if over_budget > 0 && particle.remaining > 0.1 {
-            particle.remaining = 0.1;
-            over_budget -= 1;
-        }
-        particle.velocity.y += BLOOD_PARTICLE_GRAVITY * dt;
-        let step = particle.velocity * dt;
-
-        // Where a droplet lands is where a stain belongs. The spray and the
-        // staining used to be unrelated -- droplets flew and vanished, while
-        // stains were placed by their own rays from the hit point -- so blood
-        // never arrived anywhere it had been seen going. Cast along the step
-        // about to be taken, so nothing is missed between frames.
-        if blood.stains && particle.remaining > 0.0 {
-            if let Ok(dir) = Dir3::new(step) {
-                let reach = step.length();
-                if reach > 1e-4 {
-                    if let Some(hit) =
-                        spatial_query.cast_ray(transform.translation, dir, reach, true, &world_filter())
-                    {
-                        let at = transform.translation + *dir * hit.distance;
-                        spawn_blood_stain(
-                            &mut commands,
-                            &blood_assets,
-                            &mut meshes,
-                            &spatial_query,
-                            at,
-                            hit.normal,
-                            at.x * 311.0 + at.z * 97.0,
-                            blood_assets.droplet_stain_mesh.clone(),
-                            BLOOD_DROPLET_STAIN_SIZE,
-                            BLOOD_DROPLET_STAIN_LIFETIME,
-                        );
-                        commands.entity(entity).try_despawn();
-                        continue;
-                    }
-                }
-            }
-        }
-        transform.translation += step;
-
-        if let Some(eye) = eye {
-            let to_eye = (eye - transform.translation).normalize_or_zero();
-            if to_eye != Vec3::ZERO {
-                transform.rotation = Quat::from_rotation_arc(Vec3::Z, to_eye);
-            }
-        }
-
-        particle.remaining -= dt;
-        if particle.remaining <= 0.0 {
-            commands.entity(entity).try_despawn();
-        }
-    }
-}
-
 /// Stains are long-lived but not unbounded, and they go out by fading.
 ///
 /// Written against `update_bullet_holes`, which had the same problem first:
@@ -441,7 +346,7 @@ pub(crate) enum BurstLayer {
     Mist,
 }
 
-fn spawn_blood_burst(
+pub(crate) fn spawn_blood_burst(
     commands: &mut Commands,
     blood_assets: &BloodAssets,
     hit_point: Vec3,
@@ -558,22 +463,6 @@ fn spawn_exit_wound(
     };
     let lateral = forward.any_orthonormal_vector();
     let other = forward.cross(lateral);
-
-    for i in 0..BLOOD_EXIT_PARTICLE_COUNT {
-        let seed = seed_base + i as f32 * 97.3;
-        let spread = (lateral * ops::sin(seed * 1.9) + other * ops::sin(seed * 2.7)) * BLOOD_EXIT_CONE;
-        let dir = (*forward + spread).normalize_or_zero();
-        let speed = BLOOD_EXIT_SPEED * (0.65 + ops::sin(seed * 3.3).abs() * 0.35);
-        commands.spawn((
-            Mesh3d(blood_assets.particle_mesh.clone()),
-            MeshMaterial3d(blood_assets.particle_material.clone()),
-            Transform::from_translation(hit_point),
-            BloodParticle {
-                velocity: dir * speed,
-                remaining: BLOOD_PARTICLE_LIFETIME,
-            },
-        ));
-    }
 
     let exit_point = hit_point + *forward * BLOOD_EXIT_WOUND_OFFSET;
     spawn_blood_burst(commands, blood_assets, exit_point, *forward, seed_base * 1.7);

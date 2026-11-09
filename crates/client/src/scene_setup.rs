@@ -163,15 +163,6 @@ pub(crate) fn setup_common(
     commands.insert_resource(build_gore_assets(&asset_server));
 
     commands.insert_resource(BloodAssets {
-        particle_mesh: meshes.add(Rectangle::new(BLOOD_PARTICLE_SIZE, BLOOD_PARTICLE_SIZE)),
-        particle_material: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.85, 0.05, 0.04),
-            base_color_texture: Some(images.add(droplet_image(BLOOD_DROPLET_TEXTURE_SIZE))),
-            alpha_mode: AlphaMode::Blend,
-            unlit: true,
-            cull_mode: None,
-            ..default()
-        }),
         floor_stain_mesh: meshes.add(tangented(Rectangle::new(BLOOD_FLOOR_STAIN_SIZE, BLOOD_FLOOR_STAIN_SIZE))),
         stain_materials: (0..BLOOD_STAIN_VARIANTS)
             .map(|i| {
@@ -199,7 +190,6 @@ pub(crate) fn setup_common(
             })
             .collect(),
         wall_stain_mesh: meshes.add(tangented(Rectangle::new(BLOOD_WALL_STAIN_SIZE, BLOOD_WALL_STAIN_SIZE))),
-        droplet_stain_mesh: meshes.add(tangented(Rectangle::new(BLOOD_DROPLET_STAIN_SIZE, BLOOD_DROPLET_STAIN_SIZE))),
         burst_mesh: meshes.add(Rectangle::new(BLOOD_BURST_SIZE, BLOOD_BURST_SIZE)),
         // Generated, not loaded. The burst used to borrow splatter_{i}.png --
         // the dried stain the floor gets -- and grow it while fading, which

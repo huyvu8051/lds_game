@@ -9,16 +9,14 @@ use shared::{GameLayer, ZombiePart};
 const SEVER_DAMAGE: f32 = 1.0;
 const SEVERED_BONE_SCALE: f32 = 0.001;
 
-const BURST_COUNT: usize = 34;
-const BURST_SPEED: f32 = 4.6;
 
 /// Both faces of a cut keep pumping for a moment after it opens, rather than
 /// one puff at the instant of severance.
 const JET_SECONDS: f32 = 2.0;
-const JET_INTERVAL: f32 = 0.03;
-const JET_COUNT: usize = 6;
-const JET_SPEED: f32 = 3.8;
-const JET_SPREAD: f32 = 0.45;
+/// A burst now, not six droplets, so it is paced to be seen rather than to
+/// fill the air: thirty milliseconds was a stream and reads as one quad
+/// flickering.
+const JET_INTERVAL: f32 = 0.22;
 
 const GORE_RADIUS: f32 = 0.075;
 const GORE_BASE_LENGTH: f32 = 0.40;
@@ -119,26 +117,18 @@ fn part_chain(bones: &ZombieHitboxBones, part: ZombiePart) -> [Option<Entity>; 3
     }
 }
 
-fn spray(commands: &mut Commands, blood: &BloodAssets, at: Vec3, along: Vec3, count: usize, speed: f32, seed: f32, enabled: bool) {
+/// One burst at the cut, where a jet of droplets used to be.
+///
+/// The jet was six quads every thirty milliseconds for two seconds -- four
+/// hundred entities a limb, each one its own draw call in the blended pass,
+/// each one integrating and raycasting every frame. The burst is a single
+/// flipbook quad that costs nothing after it is spawned, and at the size of
+/// a severance nobody was counting droplets.
+fn spray(commands: &mut Commands, blood: &BloodAssets, at: Vec3, along: Vec3, seed: f32, enabled: bool) {
     if !enabled {
         return;
     }
-    let sideways = along.any_orthonormal_vector();
-    let other = along.cross(sideways);
-    for i in 0..count {
-        let scatter = seed + i as f32 * 7.9;
-        let spread = (sideways * ops::sin(scatter * 1.9) + other * ops::sin(scatter * 2.7)) * JET_SPREAD;
-        let dir = (along + spread).normalize_or_zero();
-        commands.spawn((
-            Mesh3d(blood.particle_mesh.clone()),
-            MeshMaterial3d(blood.particle_material.clone()),
-            Transform::from_translation(at),
-            // Nothing to keep out of the way here: a severance bleeds from a
-            // limb that is already its own loose piece, and the limb is on the
-            // corpse layer, which blood ignores.
-            BloodParticle { velocity: dir * speed, remaining: BLOOD_PARTICLE_LIFETIME },
-        ));
-    }
+    spawn_blood_burst(commands, blood, at, along, seed);
 }
 
 /// Collapses the joint a part comes off at. The zombie is one skinned mesh
@@ -193,7 +183,7 @@ pub(crate) fn sever_limbs(
                     _ => (joint_global.up().normalize_or_zero(), GORE_BASE_LENGTH),
                 };
                 cut.along = along;
-                spray(&mut commands, &blood, at, along, BURST_COUNT, BURST_SPEED, at.x * 31.7 + at.z * 13.1, blood_enabled.spray);
+                spray(&mut commands, &blood, at, along, at.x * 31.7 + at.z * 13.1, blood_enabled.spray);
                 throw_part(&mut commands, &gore, cut.part, at, along, length, at.x * 17.3 + at.z * 29.1);
             }
 
@@ -204,7 +194,7 @@ pub(crate) fn sever_limbs(
             cut.next_drop -= dt;
             if cut.next_drop <= 0.0 {
                 cut.next_drop = JET_INTERVAL;
-                spray(&mut commands, &blood, at, cut.along, JET_COUNT, JET_SPEED, at.y * 97.1 + cut.bleed * 53.3, blood_enabled.spray);
+                spray(&mut commands, &blood, at, cut.along, at.y * 97.1 + cut.bleed * 53.3, blood_enabled.spray);
             }
         }
     }
@@ -375,6 +365,6 @@ pub(crate) fn update_gore(
         // capsule's local -Y.
         let down_axis = global.rotation() * Vec3::NEG_Y;
         let face = global.translation() + down_axis * piece.half_length;
-        spray(&mut commands, &blood, face, down_axis, JET_COUNT, JET_SPEED, face.x * 61.7 + piece.bleed * 41.9, blood_enabled.spray);
+        spray(&mut commands, &blood, face, down_axis, face.x * 61.7 + piece.bleed * 41.9, blood_enabled.spray);
     }
 }
