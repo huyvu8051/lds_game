@@ -6,15 +6,9 @@ use shared::GameLayer;
 
 pub(crate) const DEATH_PUSH_SPEED: f32 = 2.2;
 const SETTLE_SPEED: f32 = 0.35;
-/// How many bodies may be live physics at once.
-///
-/// Each one is fifteen rigid bodies, fourteen joints and, since muscles, a
-/// torque written per bone per frame. A wave pushes zombies out in bursts,
-/// so corpses piling up is a matter of when rather than whether, and the
-/// phone has no room for the pile.
-///
-/// Four is a guess until it is measured on the device; the figure to watch
-/// is the solver's share of the frame, not the body count.
+/// How many bodies may be live physics at once. Eleven rigid bodies, ten
+/// joints and a torque per bone per frame, each. A guess until it is
+/// measured on the device.
 const MAX_ACTIVE_RAGDOLLS: usize = 4;
 
 /// What the bone that was hit takes, against the torso's share of 1.
@@ -28,36 +22,17 @@ const MIN_BONE_LENGTH: f32 = 0.06;
 /// Both coefficients: a corpse should stop where it lands.
 const CORPSE_FRICTION: f32 = 0.9;
 
-/// How fast a body's spin bleeds off.
-///
-/// There was none at all, and a corpse's pelvis is where that showed. It is
-/// the root of the chain -- `bone_links` gives it no parent, so no joint is
-/// built for it and nothing limits how it turns -- and it is handed the
-/// angular velocity its hips had in the walk at the instant of death. A free
-/// body given spin and no damping keeps it until the ground takes it away,
-/// which read as the hips rotating about their own axis the whole way down.
-///
-/// This does not forbid the turn, only ends it: at 2.0 a spin is down to
-/// about an eighth of itself after a second, which is roughly the length of
-/// the fall. The motion the clip carried in survives; what it had after
-/// landing does not.
-///
-/// Linear is deliberately left alone. Damping that would slow a corpse's
-/// descent is friction's job on the ground, not drag in the air.
+/// How fast a body's spin bleeds off. The pelvis is the root of the chain,
+/// so no joint limits how it turns, and it arrives carrying the walk's
+/// angular velocity. This ends the turn rather than forbidding it: an
+/// eighth left after a second, about the length of a fall. Linear damping
+/// is deliberately none -- slowing a descent is the ground's job.
 const CORPSE_ANGULAR_DAMPING: f32 = 2.0;
 const LEAF_BONE_LENGTH: f32 = 0.12;
 
 /// Half the cone a joint may swing through, measured from the pose the body
-/// died in.
-///
-/// Anatomy would rather have these centred on the joint's own rest -- a hip
-/// takes a leg far further forward than back -- and that was tried: give the
-/// parent frame the rest direction and the child frame the real one, so the
-/// solver reads deviation from anatomy. It is worse, both ways round. Any
-/// joint already outside its cone at death gets yanked into it on the first
-/// step, and the body arrives at rest through a snap rather than a fall:
-/// knees came out at a hundred and fourteen degrees the wrong way, against
-/// forty-eight for the pose-centred cone here.
+/// died in. Centring on anatomical rest was tried and is worse: a joint
+/// already outside its cone at death is yanked into it on the first step.
 pub(crate) const SWING_LIMIT_SPINE: f32 = 0.5;
 pub(crate) const SWING_LIMIT_SHOULDER: f32 = 1.6;
 const SWING_LIMIT_ELBOW: f32 = 1.3;
@@ -90,13 +65,9 @@ const MUSCLE_MAX_TORQUE: f32 = 40.0;
 const FALL_GIVEN_UP: f32 = 1.1;
 
 /// What staying on its feet is worth, on the joints that carry the body.
-/// The arms get none of it: they are along for the ride either way, and a
-/// shoulder stiffening to keep a torso up reads as a mannequin.
-///
-/// Held under what would saturate the muscle. At 1.6 a hip reached 2.6 tone
-/// and asked 42 of a torque capped at 40, so every leg ran flat out at the
-/// limit all the way down -- which is not a body bracing, it is a body with
-/// one setting, and it read as the knees folding up hard.
+/// Held under what would saturate the muscle: at 1.6 every leg ran flat out
+/// against the torque cap all the way down, which read as one setting
+/// rather than a body bracing.
 const BRACE_GAIN: f32 = 0.8;
 
 /// How far the arms throw out when the balance goes, and what the throw is
@@ -158,12 +129,9 @@ pub(crate) enum JointKind {
 }
 
 impl JointKind {
-    /// What holds a body up is not evenly spread: the spine and hips carry
-    /// it, the knees lock, and the arms are along for the ride. Flat tone
-    /// everywhere is the other way to read as a sack -- an evenly stiff one.
-    /// What a joint is worth spending on not falling over. The arms get
-    /// nothing: they are along for the ride either way, and a shoulder
-    /// stiffening to hold a torso up reads as a mannequin.
+    /// What a joint is worth spending on not falling over. Flat tone
+    /// everywhere is the other way to read as a sack. The arms get nothing:
+    /// a shoulder stiffening to hold a torso up reads as a mannequin.
     fn carry(self) -> f32 {
         match self {
             Self::Spine => 1.0,
@@ -209,15 +177,10 @@ pub(crate) struct Muscle {
     fighting: f32,
     /// How much this joint is worth spending on staying up, from its kind.
     carry: f32,
-    /// Whether a behaviour may turn this joint.
-    ///
-    /// The shoulder only. An arm here is three joints -- shoulder, elbow,
-    /// elbow -- and turning all three by the same angle compounds it down
-    /// the chain: the windmill's fifty degrees became a hundred and fifty,
-    /// which is an arm folded into itself. A shoulder swings the arm; the
-    /// forearm trails it.
-    ///
-    /// Nothing turns a leg. The legs are the fall.
+    /// Whether a behaviour may turn this joint. The shoulder only: turning
+    /// every joint of a chain by the same angle compounds it, and the
+    /// windmill's fifty degrees became a hundred and fifty. Nothing turns a
+    /// leg -- the legs are the fall.
     steers: bool,
     /// Only so a log can say which joint moved.
     joint: JointKind,
@@ -261,13 +224,9 @@ fn bone_links(bones: &ZombieHitboxBones, severed: Option<&SeveredParts>) -> Opti
     let chest = push(bones.chest, Some(belly), JointKind::Spine, radius_torso, None)?;
     push(bones.head, Some(chest), JointKind::Spine, radius_head, None);
 
-    // Two bodies a limb, not three. The hand and the foot used to be
-    // simulated capsules of their own; they are carried by the forearm's and
-    // the shin's instead, which is four bodies and four joints off every
-    // corpse -- better than a quarter of the solver's work on a pile of
-    // them. What is lost is a dead hand flopping at the wrist, which is not
-    // what anyone is looking at. The hitbox table still has them, so a hand
-    // can still be shot.
+    // Two bodies a limb. The hand and the foot are carried by the forearm's
+    // and the shin's capsule -- four bodies and four joints off every
+    // corpse. The hitbox table still has them, so a hand can still be shot.
     for arm in [&bones.left_arm, &bones.right_arm] {
         let mut parent = chest;
         for (depth, joint) in [JointKind::Shoulder, JointKind::Elbow].into_iter().enumerate() {
@@ -438,11 +397,10 @@ pub(crate) fn spawn_what_was_armed_last_frame(
                     // reads as the corpse being shoved by nothing.
                     Friction::new(CORPSE_FRICTION),
                     // Off the layer the player's capsule cast reads, so a body
-                    // settling underfoot stops shoving whoever dropped it.
-                    // Still filtered against Corpse, because JointCollisionDisabled
-                    // only covers bones that share a joint -- an arm and the
-                    // opposite leg keep each other out, and that is what stops
-                    // the corpse folding through itself.
+                    // settling underfoot stops shoving whoever dropped it. Still
+                    // filtered against Corpse: JointCollisionDisabled only covers
+                    // bones that share a joint, and an arm has to keep the
+                    // opposite leg out or the corpse folds through itself.
                     CollisionLayers::new(GameLayer::Corpse, [GameLayer::Default, GameLayer::Corpse]),
                     Transform::from_translation(centre).with_rotation(facing),
                     LinearVelocity(velocity),
@@ -532,17 +490,12 @@ pub(crate) fn spawn_what_was_armed_last_frame(
 
 
 /// Reads the clip that is still running and tells each muscle where it wants
-/// its bone, and how much of the body is still trying to stay upright.
-///
-/// Both in one pass because one pass over the corpse knows both, and because
-/// each needs the skeleton as the animation left it -- before
+/// its bone, and how much of the body is still trying to stay upright. Both
+/// need the skeleton as the animation left it, before
 /// `drive_skeleton_from_ragdoll` writes the simulated pose over the top.
 ///
-/// The target is carried as a delta rather than rebuilt from the hierarchy:
-/// a bone's parent in the skeleton is not always the bone the next joint
-/// hangs off, so anything derived from the chain would be right on the spine
-/// and wrong on a shoulder. How far the clip has turned this bone in its own
-/// frame is true whatever sits between them.
+/// The target is a delta rather than rebuilt from the hierarchy: a bone's
+/// parent in the skeleton is not always the bone the next joint hangs off.
 pub(crate) fn track_muscle_targets(
     corpses: Query<&Ragdolling>,
     globals: Query<&GlobalTransform>,
@@ -601,13 +554,10 @@ pub(crate) fn track_muscle_targets(
 }
 /// Holds each bone at the pose it died in, with the grip fading to nothing.
 ///
-/// A spring and damper in joint space, written as torque rather than as a
-/// joint motor: Avian's `AngularMotor` only fits a revolute joint, and every
-/// joint in a body but the knees and elbows is a ball.
-///
-/// The damper reads the child's spin relative to its parent, not its spin in
-/// the world. A corpse tumbling down a slope is turning as one piece, and a
-/// world-space damper would fight the tumble instead of the limb.
+/// A spring and damper in joint space, as torque rather than a joint motor:
+/// Avian's `AngularMotor` only fits a revolute joint. The damper reads the
+/// child's spin relative to its parent, or it would fight a corpse tumbling
+/// down a slope as one piece.
 pub(crate) fn drive_muscles(
     time: Res<Time>,
     enabled: Res<RagdollMuscles>,
@@ -619,15 +569,10 @@ pub(crate) fn drive_muscles(
     let dt = time.delta_secs();
     pulls.clear();
     for (body, mut muscle, rotation, spin) in &mut muscles {
-        // Spent, and staying spent. The grip drains to nothing at
-        // MUSCLE_SECONDS, and with no reflex holding a limb out every term
-        // below comes to zero -- which the torque already is, because the
-        // pass clears them all before it accumulates. A body has four and a
-        // half seconds left after that, and this ran the whole servo for
-        // every bone of it, every frame, to arrive at nothing.
-        //
-        // `urgency` is rewritten each frame by `track_muscle_targets`, so a
-        // reflex that fires late still wakes the muscle back up.
+        // Spent, and staying spent: with the grip drained and no reflex
+        // holding a limb out, every term below comes to zero, and the pass
+        // has already cleared the torque. `urgency` is rewritten each frame,
+        // so a reflex that fires late still wakes the muscle back up.
         if muscle.age > MUSCLE_SECONDS && muscle.urgency <= 1.0 {
             continue;
         }
@@ -668,15 +613,10 @@ pub(crate) fn drive_muscles(
         pulls.push((body, muscle.parent, pull));
     }
 
-    // A muscle pulls on two bones, and the second half used to be missing.
-    // Writing only the child's half leaves every pull as a torque on the
-    // whole corpse with nothing opposing it, so fourteen of them sum into
-    // spin out of nothing.
-    //
-    // Free joints hid it: a body already tumbling absorbs the difference.
-    // Pin every joint and the corpse is one rigid piece, the fourteen land
-    // on it together, and it spins like a top. That is what the pinning
-    // probe was for.
+    // A muscle pulls on two bones. Writing only the child's half leaves
+    // every pull as a torque on the whole corpse with nothing opposing it,
+    // and they sum into spin out of nothing. Free joints hide it; pin them
+    // all and the corpse spins like a top.
     for mut torque in &mut torques {
         torque.0 = Vec3::ZERO;
     }
@@ -702,33 +642,17 @@ impl Default for RagdollMuscles {
 
 /// The hinge a knee or an elbow is, or nothing for the joints that are balls.
 ///
-/// A knee and an elbow bend one way. Everything here was a spherical joint
-/// with a swing limit, and a swing limit is a *cone* about the twist axis --
-/// symmetric by construction. So a knee given seventy-four degrees of swing
-/// had seventy-four forwards and seventy-four backwards, and a corpse came to
-/// rest with its shins folded the wrong way.
+/// A swing limit is a cone about the twist axis, symmetric by construction,
+/// so a ball-jointed knee could fold as far backwards as forwards.
 ///
-/// The axis comes off the body, not off the rig and not off the limb.
+/// The axis is read off the torso -- the body's own left-right with the part
+/// along the limb dropped -- which is well conditioned whatever the limbs are
+/// doing. Off the rig was wrong by a sign on the legs; off the limb is noise
+/// the moment a limb is straight, which is every trailing leg of a stride.
 ///
-/// Off the rig was wrong by a sign on the legs, and a sign is the whole thing
-/// for a hinge: it let a knee flex backwards and only backwards. Off the limb
-/// -- the cross product of the two segments -- is right whenever the limb is
-/// bent, and a running zombie usually has one that is. But only usually: the
-/// trailing leg of a stride is straight, the cross product is noise, and
-/// which way that knee could bend came down to where the clip happened to be
-/// when the round landed. That is why a head shot folded the knees backwards
-/// and a leg shot did not.
-///
-/// So it is read off the torso instead, which is well conditioned whatever
-/// the limbs are doing: take the body's own left-right, drop the part along
-/// the limb, and point it so that bending takes a shin backwards and a
-/// forearm forwards. Those two sentences are the whole of what a knee and an
-/// elbow are.
-///
-/// The limit is relative to the pose the body died in, because that is where
-/// the joint frames are pinned and so where the angle reads zero. How far the
-/// limb was already bent is measured and taken off both ends: it may close
-/// the rest of the way, and open back to straight and no further.
+/// The limit is relative to the pose the body died in, where the joint frames
+/// are pinned and the angle reads zero: the joint may close the rest of the
+/// way and open back to straight, no further.
 fn hinge_for(
     kind: JointKind,
     parent_along: Vec3,
@@ -742,12 +666,8 @@ fn hinge_for(
         _ => return None,
     };
     // Which way round is flexion -- off the torso, which is true of the
-    // joint whatever pose it is caught in.
-    //
-    // Asking the limb was worse than wrong, it was unstable: the old test
-    // turned on `axis x child_along` pointing forwards, which goes to
-    // nothing the moment a shin leaves vertical. Every bent knee is that
-    // moment, so the sign a leg armed with came down to noise.
+    // joint whatever pose it is caught in. Asking the limb was unstable:
+    // the test went to nothing the moment a shin left vertical.
     let turning = flex_axis(kind, across);
     let axis = (turning - child_along * turning.dot(child_along)).try_normalize()?;
     let turned = parent_along.cross(child_along).dot(axis);
@@ -759,11 +679,9 @@ fn hinge_for(
     Some((axis, AngleLimit { min: -bent, max: flex - bent }))
 }
 
-/// Whether to print what limit each joint was given as the body arms.
-///
-/// Its own switch rather than the bench's, because the bench does a great
-/// deal more than log -- it parks every zombie, stands one on a mark and
-/// shoots it -- and none of that is wanted on a map someone is playing.
+/// Whether to print what limit each joint was given as the body arms. Its
+/// own switch rather than the bench's, which also parks every zombie and
+/// shoots one.
 fn logging_joints() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
@@ -777,30 +695,17 @@ const PINNED: f32 = 0.05;
 
 /// Whether `RAGDOLL_PIN` names this kind of joint.
 ///
-/// A probe, not a feature. Pinning a joint shut says which readings of it
-/// are honest, because a pinned joint must hold the angle it armed with and
-/// nothing else -- so anything the log says it did instead is the log. That
-/// is how a knee accused of eighty degrees of hyperextension turned out to
-/// be the thermometer.
-///
-/// Takes a comma-separated list of `spine`, `shoulder`, `elbow`, `hip`,
-/// `knee`, or `all`. Note what the names cover: `elbow` is the wrist too
-/// and `knee` is the ankle, because the chain types them that way.
+/// A probe, not a feature: a pinned joint must hold the angle it armed with,
+/// so anything the log says it did instead is the log. Takes a
+/// comma-separated list of `spine`, `shoulder`, `elbow`, `hip`, `knee`, or
+/// `all`.
 fn pinned(kind: JointKind, weld: bool) -> bool {
     weld || names(kind, "RAGDOLL_PIN")
 }
 
-/// Whether `RAGDOLL_NO_TWIST` names this kind, and the joint should hold its
-/// twist while keeping its swing.
-///
-/// A ball joint has two freedoms and they fail differently. Swing is the
-/// limb leaving its cone -- a thigh lifting too far. Twist is the limb
-/// turning about its own length, a thigh rotating like a drill bit, and that
-/// one reads as broken rather than loose because a leg does not do it.
-///
-/// `RAGDOLL_PIN` takes both away at once, which answers nothing: a pinned
-/// hip cannot swing either, so of course the leg stops moving. This holds
-/// only the twist, so what is left is the swing on its own.
+/// Whether `RAGDOLL_NO_TWIST` names this kind: hold the twist, keep the
+/// swing. `RAGDOLL_PIN` takes both away at once, which answers nothing about
+/// a thigh rotating like a drill bit.
 fn twist_pinned(kind: JointKind) -> bool {
     names(kind, "RAGDOLL_NO_TWIST")
 }
@@ -823,17 +728,12 @@ fn names(kind: JointKind, var: &str) -> bool {
 
 /// Which way a joint of this kind turns when it flexes, about the body's
 /// left. A knee's heel swings backwards and an elbow's hand forwards, so the
-/// two take opposite signs.
-///
-/// A knee takes the positive one: with the body's left `l`, its up `u` and
-/// its forward `f = u x l`, a shin hanging at `-u` swings to `-f` under
-/// `l x -u`, which is backwards. Reasoning about it the other way round got
-/// this inverted once, and nothing caught it -- the joint and the log read
-/// the same axis, so a knee folding forwards still logged as healthy
-/// flexion. Only the picture caught it.
+/// two take opposite signs; with the body's left `l` and its up `u`, a shin
+/// hanging at `-u` swings backwards under `l x -u`.
 ///
 /// Anything measuring a hinge reads it from here rather than deriving its
-/// own, so that the two cannot disagree.
+/// own -- but that means the log cannot catch a wrong sign. Only a picture
+/// can.
 pub(crate) fn flex_axis(kind: JointKind, across: Vec3) -> Vec3 {
     if matches!(kind, JointKind::Knee) { across } else { -across }
 }
@@ -887,18 +787,11 @@ fn joint_for(
             twist.to_degrees()
         );
     }
-    // Both bodies anchor on the joint they share. Left at the default both
-    // anchors sit at their own origin, so the solver drags the two bone
-    // centres onto one point and the skeleton tears itself apart.
-    //
-    // And both take the same basis, in world, laid along the limb. Left at
-    // the identity each frame inherits its own body's turn -- and the two
-    // bodies are turned differently, so the cone was centred on the
-    // difference between them rather than on the pose. A hip given
-    // sixty-nine degrees of cone was measured reaching a hundred and fifty
-    // off the torso, which is a thigh folded past the chest. Pinned here,
-    // the limit means what it says: this far from where the body died, about
-    // the limb's own axis.
+    // Both bodies anchor on the joint they share, or the solver drags the
+    // two bone centres onto one point. And both take the same basis, laid
+    // along the limb in world: left at the identity each frame inherits its
+    // own body's turn, so the cone centres on the difference between them
+    // rather than on the pose.
     let shared = JointFrame {
         anchor: JointAnchor::FromGlobal(pivot),
         basis: JointBasis::FromGlobal(Quat::from_rotation_arc(Vec3::Y, along)),
@@ -973,16 +866,10 @@ pub(crate) fn drive_skeleton_from_ragdoll(
     }
 }
 
-/// Retires the oldest ragdolls once there are too many of them.
-///
-/// By cutting their term short rather than tearing them down here: the
-/// handover to a settled corpse already exists at the end of
-/// `drive_skeleton_from_ragdoll`, and two places that despawn bodies is one
-/// too many.
-///
-/// Oldest rather than furthest away, which would look better and needs the
-/// camera. The oldest is also the one that has stopped moving, so the freeze
-/// is hardest to notice there.
+/// Retires the oldest ragdolls once there are too many, by cutting their
+/// term short rather than tearing them down -- the handover already exists
+/// at the end of `drive_skeleton_from_ragdoll`. Oldest rather than furthest
+/// away: it has also stopped moving, so the freeze is hardest to notice.
 pub(crate) fn cap_active_ragdolls(mut ragdolls: Query<(Entity, &mut Ragdolling)>) {
     let over = ragdolls.iter().count().saturating_sub(MAX_ACTIVE_RAGDOLLS);
     if over == 0 {
@@ -1016,15 +903,10 @@ pub(crate) struct DeathImpulse {
 
 /// How far each joint has turned from the pose it armed in, in degrees.
 ///
-/// The one reading of a joint that cannot be argued with. Every other
-/// measure in this file projects onto an axis and so depends on picking the
-/// right one, which has gone wrong three times; this takes the whole
-/// relative rotation and asks only how big it is. A pinned joint must stay
-/// within a few degrees of nothing, whatever the body is doing in the world.
-///
-/// It is the difference between the two that matters: a corpse spinning as
-/// one rigid piece reads zero at every joint, which is how you tell a body
-/// that is coming apart from one that is merely turning.
+/// The one reading that cannot be argued with: every other measure here
+/// projects onto an axis and so depends on picking the right one. This takes
+/// the whole relative rotation and asks only how big it is, which is also
+/// why a corpse spinning as one rigid piece reads zero at every joint.
 pub(crate) fn log_joint_drift(
     time: Res<Time>,
     corpses: Query<&Ragdolling>,
