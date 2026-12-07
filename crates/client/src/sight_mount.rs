@@ -160,48 +160,6 @@ static SCOPE_M24: SightDef = SightDef {
     window_radius: Some(0.0185),
 };
 
-/// What the main camera is left at while a magnified sight is up.
-///
-/// Shouldering a weapon pulls the view in a little whatever is on top of it,
-/// and that much is honest for every sight -- it is the same number the irons
-/// use. Everything beyond it belongs to the glass, and the glass now has its
-/// own pass to do it in.
-pub(crate) const DUAL_RENDER_AIM_FOV: f32 = 0.75;
-
-/// `NO_DUAL_RENDER=1` puts every scope back to magnifying by narrowing the
-/// whole camera.
-///
-/// Reporting magnification 1.0 is all it takes: the renderer runs no second
-/// pass at 1.0, and the camera falls back to the sight's own
-/// `aim_fov_multiplier` because that branch keys off the same number. So the
-/// two ways of doing it can be run against each other on one build, which is
-/// the only way to see what the second pass actually buys -- the target is
-/// deliberately the same size either way, and the difference is all in the
-/// periphery.
-pub(crate) fn no_dual_render() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("NO_DUAL_RENDER").is_ok())
-}
-
-impl SightDef {
-    /// What the glass magnifies by, as distinct from what shouldering does.
-    ///
-    /// Derived rather than written down, so the reach of every scope is
-    /// exactly what it was before any of this: the old single-pass way
-    /// narrowed the whole screen to `aim_fov_multiplier`, and splitting that
-    /// into a handling part and a glass part has to multiply back to the
-    /// same number or the weapons all quietly change.
-    ///
-    /// 1.0 for a sight with no tube. A holographic magnifies nothing, and at
-    /// 1.0 the renderer does not run the second pass at all.
-    pub(crate) fn magnification(&self) -> f32 {
-        if no_dual_render() || !self.masks_weapon || self.aim_fov_multiplier <= 0.0 {
-            return 1.0;
-        }
-        (DUAL_RENDER_AIM_FOV / self.aim_fov_multiplier).max(1.0)
-    }
-}
-
 impl SightId {
     /// The item that is this sight. One each: a sight the player can carry
     /// and a sight the weapon can wear are the same object, so the bag and
@@ -419,13 +377,8 @@ pub(crate) fn fit_sight(
         ChildOf(gun_entity),
     ));
     commands.entity(iron_entity).remove::<AimSocket>();
-    // The magnification is on this line because "I see no difference" is the
-    // hard thing to debug about the second pass: at 1.0x it is correct for
-    // nothing to happen, and without aiming the two ways of magnifying are
-    // the same arithmetic. This says which case you are in before you look.
-    let power = def.magnification();
     info!(
-        "[sight] {} on {:?}: clamp at {:.0}mm (wanted {:.0}), rail {:.0}..{:.0}, drop {:.1}mm, {}",
+        "[sight] {} on {:?}: clamp at {:.0}mm (wanted {:.0}), rail {:.0}..{:.0}, drop {:.1}mm",
         def.name,
         active.0,
         clamp * 1000.0,
@@ -433,13 +386,6 @@ pub(crate) fn fit_sight(
         front.z.min(rear.z) * 1000.0,
         front.z.max(rear.z) * 1000.0,
         drop.0 * 1000.0,
-        if power > 1.0 {
-            format!("glass {power:.2}x in its own pass, camera stays at {DUAL_RENDER_AIM_FOV}")
-        } else if no_dual_render() {
-            format!("NO_DUAL_RENDER: whole camera narrows to {}", def.aim_fov_multiplier)
-        } else {
-            "1x, no second pass".to_string()
-        },
     );
 }
 
