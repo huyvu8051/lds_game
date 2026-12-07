@@ -468,6 +468,36 @@ pub(crate) fn setup_gameplay(
         ChildOf(camera),
     ));
 
+    // The holographic sight's own mark: the same dot with a ring around it.
+    // Built as a ring rather than a textured quad so it stays a mark at any
+    // resolution -- a 68 MOA circle drawn into a texture is mostly empty, and
+    // what little of it is ink lands on a couple of pixels.
+    commands.spawn((
+        Mesh3d(meshes.add(
+            Annulus::new(
+                HOLO_RING_RADIANS - HOLO_RING_STROKE / 2.0,
+                HOLO_RING_RADIANS + HOLO_RING_STROKE / 2.0,
+            )
+            .mesh(),
+        )),
+        MeshMaterial3d(materials.add(mark_material(Color::linear_rgb(28.0, 0.6, 0.2)))),
+        Transform::default(),
+        Visibility::Hidden,
+        RenderLayers::layer(RETICLE_LAYER),
+        Reticle(ReticleKind::HoloRing),
+        ChildOf(camera),
+        // The aiming dot sits in the middle of the ring, and is the same mark
+        // the plain sights carry. A child for the same reason the duplex's
+        // centre is: it is carried and hidden with the ring, and render
+        // layers do not propagate.
+        children![(
+            Mesh3d(meshes.add(Circle::new(HOLO_DOT_RADIANS).mesh())),
+            MeshMaterial3d(materials.add(mark_material(Color::linear_rgb(28.0, 0.6, 0.2)))),
+            Transform::default(),
+            RenderLayers::layer(RETICLE_LAYER),
+        )],
+    ));
+
     // The scope's own mark, hung off the eye exactly like the dot.
     commands.spawn((
         Mesh3d(meshes.add(duplex_reticle_mesh())),

@@ -789,6 +789,19 @@ const RETICLE_LAYER: usize = 2;
 /// this is nearer the 4 MOA most holographic sights actually carry.
 const HOLO_DOT_RADIANS: f32 = 0.0013;
 
+/// The ring drawn around that dot, in the same radians subtended.
+///
+/// This is what separates a holographic sight from a red dot on the glass:
+/// the hologram carries a wide ring as well as a mark, and at speed the ring
+/// is what the eye catches first -- it can be found with the dot nowhere near
+/// the target, which is the whole reason the pattern exists.
+///
+/// 68 MOA across is the real EOTech figure, and it is kept honest here
+/// because a ring that size is in no danger of disappearing. The stroke is
+/// opened past the real two MOA for the same reason the dot was.
+const HOLO_RING_RADIANS: f32 = 0.00989;
+const HOLO_RING_STROKE: f32 = 0.00070;
+
 /// How far the sights have to be up before a scoped weapon hands the screen
 /// over to its reticle. Not 1.0: the swap wants to happen while the view is
 /// still closing, or the mark arrives after the magnification does.

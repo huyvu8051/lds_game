@@ -332,6 +332,10 @@ impl WeaponClass {
 pub(crate) enum ReticleKind {
     /// One lit dot at infinity, as a holographic sight carries.
     Dot,
+    /// A wide ring around that dot, as the holographic sight on the rail
+    /// carries. The ring is what the eye finds at speed; the dot is what it
+    /// aims with once it has.
+    HoloRing,
     /// Thick posts tapering to a hairline cross: a hunting scope.
     Duplex,
 }

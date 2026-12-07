@@ -89,7 +89,7 @@ static HOLO_D: SightDef = SightDef {
     aim_fov_multiplier: 0.75,
     ads_eye_relief: 0.11,
     masks_weapon: false,
-    reticle: None,
+    reticle: Some(crate::weapon::ReticleKind::HoloRing),
     picture_feather: 0.0000,
     picture_radius: 0.0000,
     window_forward: 0.065,
