@@ -512,9 +512,19 @@ pub(crate) fn apply_aim_zoom(
     // A fitted sight overrides the weapon's own: what the player looks
     // through decides how much of the world is in the frame, not what it is
     // bolted to.
-    let aim_fov = fitted_sight
-        .0
-        .map_or(def.aim_fov_multiplier, |sight| sight.def().aim_fov_multiplier);
+    //
+    // A magnified sight stops here: the camera is left at the handling zoom
+    // and the glass does the rest in its own pass, which is what keeps the
+    // periphery at an ordinary field of view instead of narrowing the whole
+    // screen to the scope's power.
+    let aim_fov = fitted_sight.0.map_or(def.aim_fov_multiplier, |sight| {
+        let sight = sight.def();
+        if sight.magnification() > 1.0 {
+            crate::sight_mount::DUAL_RENDER_AIM_FOV
+        } else {
+            sight.aim_fov_multiplier
+        }
+    });
     let target_fov = BASE_FOV * (1.0 + (aim_fov - 1.0) * pose.sighted);
     let t = (AIM_ZOOM_SPEED * time.delta_secs()).min(1.0);
     perspective.fov += (target_fov - perspective.fov) * t;

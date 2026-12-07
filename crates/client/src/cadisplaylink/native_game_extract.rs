@@ -335,6 +335,7 @@ pub fn extract_render_snapshot(
                     masks_weapon: sight.is_some_and(|s| s.def().masks_weapon),
                     picture_radius: sight.map_or(0.0, |s| s.def().picture_radius),
                     picture_feather: sight.map_or(0.0, |s| s.def().picture_feather),
+                    magnification: sight.map_or(1.0, |s| s.def().magnification()),
                 })
             }
             _ => None,

@@ -160,6 +160,33 @@ static SCOPE_M24: SightDef = SightDef {
     window_radius: Some(0.0185),
 };
 
+/// What the main camera is left at while a magnified sight is up.
+///
+/// Shouldering a weapon pulls the view in a little whatever is on top of it,
+/// and that much is honest for every sight -- it is the same number the irons
+/// use. Everything beyond it belongs to the glass, and the glass now has its
+/// own pass to do it in.
+pub(crate) const DUAL_RENDER_AIM_FOV: f32 = 0.75;
+
+impl SightDef {
+    /// What the glass magnifies by, as distinct from what shouldering does.
+    ///
+    /// Derived rather than written down, so the reach of every scope is
+    /// exactly what it was before any of this: the old single-pass way
+    /// narrowed the whole screen to `aim_fov_multiplier`, and splitting that
+    /// into a handling part and a glass part has to multiply back to the
+    /// same number or the weapons all quietly change.
+    ///
+    /// 1.0 for a sight with no tube. A holographic magnifies nothing, and at
+    /// 1.0 the renderer does not run the second pass at all.
+    pub(crate) fn magnification(&self) -> f32 {
+        if !self.masks_weapon || self.aim_fov_multiplier <= 0.0 {
+            return 1.0;
+        }
+        (DUAL_RENDER_AIM_FOV / self.aim_fov_multiplier).max(1.0)
+    }
+}
+
 impl SightId {
     /// The item that is this sight. One each: a sight the player can carry
     /// and a sight the weapon can wear are the same object, so the bag and
