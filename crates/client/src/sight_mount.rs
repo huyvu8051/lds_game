@@ -441,7 +441,8 @@ pub(crate) fn ghost_sight_housing(
     fitted: Res<FittedSight>,
     mounted: Query<Entity, With<MountedSight>>,
     children: Query<&Children>,
-    handles: Query<(&MeshMaterial3d<StandardMaterial>, Has<GhostedHousing>)>,
+    plain: Query<&MeshMaterial3d<StandardMaterial>>,
+    owned: Query<(), With<GhostedHousing>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let Some(def) = fitted.0.map(SightId::def) else {
@@ -450,7 +451,10 @@ pub(crate) fn ghost_sight_housing(
     if def.masks_weapon {
         return;
     }
-    let alpha = 1.0 - (1.0 - crate::SIGHT_GHOST_ALPHA) * pose.sighted.clamp(0.0, 1.0);
+    // Ramps with the aim rather than snapping on: the housing only stops
+    // being looked *at* once the eye is behind it.
+    let amount = pose.sighted.clamp(0.0, 1.0);
+    let alpha = 1.0 - amount * (1.0 - crate::SIGHT_GHOST_ALPHA);
 
     for root in &mounted {
         let mut stack = vec![root];
@@ -458,27 +462,30 @@ pub(crate) fn ghost_sight_housing(
             if let Ok(kids) = children.get(entity) {
                 stack.extend(kids.iter());
             }
-            let Ok((handle, already)) = handles.get(entity) else {
+            let Ok(handle) = plain.get(entity) else {
                 continue;
             };
-            if already {
+            if owned.get(entity).is_ok() {
                 if let Some(mut material) = materials.get_mut(&handle.0) {
-                    material.base_color = material.base_color.with_alpha(alpha);
+                    material.base_color.set_alpha(alpha);
                 }
                 continue;
             }
             let Some(source) = materials.get(&handle.0) else {
                 continue;
             };
-            let mut own = source.clone();
-            own.alpha_mode = AlphaMode::Blend;
-            own.base_color = own.base_color.with_alpha(alpha);
-            commands
-                .entity(entity)
-                .insert((MeshMaterial3d(materials.add(own)), GhostedHousing));
+            // The glb's materials are shared with the sight lying on the
+            // floor and the one drawn in the bag, so the fitted one is given
+            // its own before any of this touches it.
+            let mut owned_material = source.clone();
+            owned_material.alpha_mode = AlphaMode::Blend;
+            owned_material.base_color.set_alpha(alpha);
+            let handle = materials.add(owned_material);
+            commands.entity(entity).insert((MeshMaterial3d(handle), GhostedHousing));
         }
     }
 }
+
 
 pub(crate) fn show_rail_with_sight(
     fitted: Res<crate::sight_swap::ShownSight>,
