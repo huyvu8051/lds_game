@@ -799,6 +799,11 @@ const HOLO_DOT_RADIANS: f32 = 0.0013;
 /// 68 MOA across is the real EOTech figure, and it is kept honest here
 /// because a ring that size is in no danger of disappearing. The stroke is
 /// opened past the real two MOA for the same reason the dot was.
+/// How far a holographic sight's housing is faded once the sights are fully
+/// up. Not to nothing: a frame that vanishes stops reading as a sight, and
+/// the real effect leaves a ghost of it rather than clearing it away.
+const SIGHT_GHOST_ALPHA: f32 = 0.35;
+
 const HOLO_RING_RADIANS: f32 = 0.00989;
 const HOLO_RING_STROKE: f32 = 0.00070;
 
@@ -1419,6 +1424,7 @@ app.init_resource::<MagazineInHand>()
                     sight_mount::wire_sight_eye,
                     sight_mount::cycle_fitted_sight.run_if(debug_keys_allowed),
                     sight_mount::show_rail_with_sight,
+            sight_mount::ghost_sight_housing,
                     // After the swap has put the weapon's own rest offset
                     // back, so the drop lands on top of it, not under it.
                     (sight_mount::fit_sight, sight_mount::drop_weapon_for_sight).chain(),

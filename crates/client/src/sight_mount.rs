@@ -418,6 +418,68 @@ pub(crate) fn wire_sight_eye(
 /// The rail shows only with something standing on it -- and while a sight is
 /// on its way to or from it, which is the one time an empty rail is worth
 /// looking at.
+/// Fades a holographic sight's housing while the sights are up.
+///
+/// Both eyes open, the eye not behind the glass still sees the scene the
+/// housing covers, and the brain keeps that one -- so the frame reads as
+/// half there. A screen has one eye and cannot do that, so the housing is
+/// faded instead, which is the nearest honest approximation.
+///
+/// Only sights the eye looks past. A tube is one the eye looks *inside*, and
+/// a translucent tube is not a sight picture, it is a bug -- `masks_weapon`
+/// already draws that line.
+///
+/// The glb's materials are shared with the sight lying on the floor and the
+/// one drawn in the bag, so each is cloned the first time it is faded and
+/// the clone is what moves.
+#[derive(Component)]
+pub(crate) struct GhostedHousing;
+
+pub(crate) fn ghost_sight_housing(
+    mut commands: Commands,
+    pose: Res<crate::WeaponPose>,
+    fitted: Res<FittedSight>,
+    mounted: Query<Entity, With<MountedSight>>,
+    children: Query<&Children>,
+    handles: Query<(&MeshMaterial3d<StandardMaterial>, Has<GhostedHousing>)>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    let Some(def) = fitted.0.map(SightId::def) else {
+        return;
+    };
+    if def.masks_weapon {
+        return;
+    }
+    let alpha = 1.0 - (1.0 - crate::SIGHT_GHOST_ALPHA) * pose.sighted.clamp(0.0, 1.0);
+
+    for root in &mounted {
+        let mut stack = vec![root];
+        while let Some(entity) = stack.pop() {
+            if let Ok(kids) = children.get(entity) {
+                stack.extend(kids.iter());
+            }
+            let Ok((handle, already)) = handles.get(entity) else {
+                continue;
+            };
+            if already {
+                if let Some(mut material) = materials.get_mut(&handle.0) {
+                    material.base_color = material.base_color.with_alpha(alpha);
+                }
+                continue;
+            }
+            let Some(source) = materials.get(&handle.0) else {
+                continue;
+            };
+            let mut own = source.clone();
+            own.alpha_mode = AlphaMode::Blend;
+            own.base_color = own.base_color.with_alpha(alpha);
+            commands
+                .entity(entity)
+                .insert((MeshMaterial3d(materials.add(own)), GhostedHousing));
+        }
+    }
+}
+
 pub(crate) fn show_rail_with_sight(
     fitted: Res<crate::sight_swap::ShownSight>,
     swap: Res<crate::sight_swap::SightSwap>,
