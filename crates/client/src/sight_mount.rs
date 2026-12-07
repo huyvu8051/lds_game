@@ -168,6 +168,21 @@ static SCOPE_M24: SightDef = SightDef {
 /// own pass to do it in.
 pub(crate) const DUAL_RENDER_AIM_FOV: f32 = 0.75;
 
+/// `NO_DUAL_RENDER=1` puts every scope back to magnifying by narrowing the
+/// whole camera.
+///
+/// Reporting magnification 1.0 is all it takes: the renderer runs no second
+/// pass at 1.0, and the camera falls back to the sight's own
+/// `aim_fov_multiplier` because that branch keys off the same number. So the
+/// two ways of doing it can be run against each other on one build, which is
+/// the only way to see what the second pass actually buys -- the target is
+/// deliberately the same size either way, and the difference is all in the
+/// periphery.
+pub(crate) fn no_dual_render() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("NO_DUAL_RENDER").is_ok())
+}
+
 impl SightDef {
     /// What the glass magnifies by, as distinct from what shouldering does.
     ///
@@ -180,7 +195,7 @@ impl SightDef {
     /// 1.0 for a sight with no tube. A holographic magnifies nothing, and at
     /// 1.0 the renderer does not run the second pass at all.
     pub(crate) fn magnification(&self) -> f32 {
-        if !self.masks_weapon || self.aim_fov_multiplier <= 0.0 {
+        if no_dual_render() || !self.masks_weapon || self.aim_fov_multiplier <= 0.0 {
             return 1.0;
         }
         (DUAL_RENDER_AIM_FOV / self.aim_fov_multiplier).max(1.0)
