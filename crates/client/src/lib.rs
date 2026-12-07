@@ -754,33 +754,9 @@ const ADS_SPRING_DAMPING: f32 = 0.72;
 
 const AIM_ZOOM_SPEED: f32 = 12.0;
 
-/// Where the eye is focused while the sights are up, and how wide open it is.
-///
-/// On the target, not on the weapon. A shooter looks *through* a sight at the
-/// thing being shot, so the near housing is what falls out of focus -- which
-/// is the whole reason a holographic frame seems to half disappear. Focusing
-/// at the glass instead, which is what 0.2 did, makes the housing the
-/// sharpest thing on screen and the effect impossible.
-///
-/// The aperture has to come open with it. At f/11 the depth of field swallows
-/// everything from the muzzle to the horizon and nothing blurs at all.
-const AIM_DOF_FOCAL_DISTANCE_A: f32 = 25.0;
-/// The old near focus, kept on the alternate so the two can be compared in
-/// place rather than from memory.
-const AIM_DOF_FOCAL_DISTANCE_B: f32 = 0.2;
-const AIM_DOF_APERTURE_F_STOPS: f32 = 2.0;
-
-/// How far out the holographic mark is hung.
-///
-/// It was a unit down the bore, which was free while nothing was out of
-/// focus. With the eye focused on the target a mark a metre away is blurred,
-/// and a blurred reticle is wrong twice over -- the hologram is reconstructed
-/// at the target plane, so it is the one thing that stays sharp.
-///
-/// Tied to the focal distance rather than written again: the mark is sized in
-/// radians and scaled by the same number it is pushed out by, so its angular
-/// size does not move.
-const HOLO_RETICLE_DISTANCE: f32 = AIM_DOF_FOCAL_DISTANCE_A;
+const AIM_DOF_FOCAL_DISTANCE_A: f32 = 0.2;
+const AIM_DOF_FOCAL_DISTANCE_B: f32 = 0.25;
+const AIM_DOF_APERTURE_F_STOPS: f32 = 11.0;
 
 const RESOLUTION_SCALE_PRESETS: [f32; 7] = [0.2, 0.3, 0.4, 0.5, 0.65, 0.8, 1.0];
 
@@ -823,11 +799,6 @@ const HOLO_DOT_RADIANS: f32 = 0.0013;
 /// 68 MOA across is the real EOTech figure, and it is kept honest here
 /// because a ring that size is in no danger of disappearing. The stroke is
 /// opened past the real two MOA for the same reason the dot was.
-/// How far a holographic sight's housing is faded once the sights are fully
-/// up. Not to nothing: a frame that vanishes stops reading as a sight, and
-/// the real effect leaves a ghost of it rather than clearing it away.
-const SIGHT_GHOST_ALPHA: f32 = 0.35;
-
 const HOLO_RING_RADIANS: f32 = 0.00989;
 const HOLO_RING_STROKE: f32 = 0.00070;
 
@@ -1448,7 +1419,6 @@ app.init_resource::<MagazineInHand>()
                     sight_mount::wire_sight_eye,
                     sight_mount::cycle_fitted_sight.run_if(debug_keys_allowed),
                     sight_mount::show_rail_with_sight,
-            sight_mount::ghost_sight_housing,
                     // After the swap has put the weapon's own rest offset
                     // back, so the drop lands on top of it, not under it.
                     (sight_mount::fit_sight, sight_mount::drop_weapon_for_sight).chain(),

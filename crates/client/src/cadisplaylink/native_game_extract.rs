@@ -68,9 +68,6 @@ pub struct ExtractQueries {
     meshes_any: SystemState<MeshExtractParams<'static, 'static, Without<SkinnedMesh>>>,
     meshes_removed: SystemState<bevy::ecs::lifecycle::RemovedComponents<'static, 'static, Mesh3d>>,
     ui_roots: SystemState<Q<'static, 'static, bevy::ecs::entity::Entity, With<crate::NativeUiRoot>>>,
-    /// Which meshes are the fitted sight's housing. The renderer fades them
-    /// towards their own silhouette; see `ExtractedMesh::ghost`.
-    ghosted: SystemState<Q<'static, 'static, bevy::ecs::entity::Entity, With<crate::sight_mount::GhostedHousing>>>,
     hitboxes: SystemState<(
         Res<'static, crate::ShowHitboxes>,
         Res<'static, crate::graphics_settings::ShowSkeleton>,
@@ -115,7 +112,6 @@ impl ExtractQueries {
             meshes_any: SystemState::new(world),
             meshes_removed: SystemState::new(world),
             ui_roots: SystemState::new(world),
-            ghosted: SystemState::new(world),
             hitboxes: SystemState::new(world),
             ui_nodes: SystemState::new(world),
         }
@@ -464,28 +460,7 @@ pub fn extract_render_snapshot(
     // and the key has to be computed from world-space positions, which means
     // transforming the mesh -- cheap, but only worth doing for the map.
     let lightmap = world.get_resource::<crate::lightmap::Lightmap>().map(|l| l.by_key.clone());
-    // Collected up front for the same reason the lightmap is: the closure
-    // below runs while the mesh query holds the world, so it cannot ask it
-    // anything itself.
-    //
-    // How far the fade has come is one number for the whole gun -- how far
-    // into the aim the player is -- so it rides along rather than being
-    // stored per housing.
-    let ghost_amount = world
-        .get_resource::<crate::WeaponPose>()
-        .map(|pose| pose.sighted.clamp(0.0, 1.0))
-        .unwrap_or(0.0);
-    let ghosted: std::collections::HashSet<bevy::ecs::entity::Entity> = if ghost_amount > 0.0 {
-        let housings = queries.ghosted.get(world).expect("system param validation failed");
-        housings.iter().collect()
-    } else {
-        std::collections::HashSet::new()
-    };
-    let decorate = |entity: bevy::ecs::entity::Entity,
-                    mesh: &mut metal_renderer::snapshot::ExtractedMesh| {
-        if ghosted.contains(&entity) {
-            mesh.ghost = ghost_amount;
-        }
+    let decorate = |mesh: &mut metal_renderer::snapshot::ExtractedMesh| {
         let Some(atlas) = lightmap.as_ref() else { return };
         if atlas.is_empty() || mesh.positions.is_empty() {
             return;
