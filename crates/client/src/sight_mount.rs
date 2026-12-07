@@ -419,8 +419,13 @@ pub(crate) fn fit_sight(
         ChildOf(gun_entity),
     ));
     commands.entity(iron_entity).remove::<AimSocket>();
+    // The magnification is on this line because "I see no difference" is the
+    // hard thing to debug about the second pass: at 1.0x it is correct for
+    // nothing to happen, and without aiming the two ways of magnifying are
+    // the same arithmetic. This says which case you are in before you look.
+    let power = def.magnification();
     info!(
-        "[sight] {} on {:?}: clamp at {:.0}mm (wanted {:.0}), rail {:.0}..{:.0}, drop {:.1}mm",
+        "[sight] {} on {:?}: clamp at {:.0}mm (wanted {:.0}), rail {:.0}..{:.0}, drop {:.1}mm, {}",
         def.name,
         active.0,
         clamp * 1000.0,
@@ -428,6 +433,13 @@ pub(crate) fn fit_sight(
         front.z.min(rear.z) * 1000.0,
         front.z.max(rear.z) * 1000.0,
         drop.0 * 1000.0,
+        if power > 1.0 {
+            format!("glass {power:.2}x in its own pass, camera stays at {DUAL_RENDER_AIM_FOV}")
+        } else if no_dual_render() {
+            format!("NO_DUAL_RENDER: whole camera narrows to {}", def.aim_fov_multiplier)
+        } else {
+            "1x, no second pass".to_string()
+        },
     );
 }
 
