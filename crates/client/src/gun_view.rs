@@ -285,7 +285,17 @@ pub(crate) fn place_holo_reticle(
         let wanted = visible && kind.0 == drawn;
         *visibility = if wanted { Visibility::Visible } else { Visibility::Hidden };
         if wanted {
-            mark.translation = down_the_barrel;
+            // The holographic marks go out to the focal plane so the eye
+            // finds them sharp, scaled by the same number so the angle they
+            // subtend does not change. The scope's cross stays where it was:
+            // it is cut to a picture by a depth disc that sits at the old
+            // distance, and moving one without the other opens a gap.
+            let out = match kind.0 {
+                ReticleKind::Dot | ReticleKind::HoloRing => HOLO_RETICLE_DISTANCE,
+                ReticleKind::Duplex => 1.0,
+            };
+            mark.translation = down_the_barrel * out;
+            mark.scale = Vec3::splat(out);
             mark.rotation = Quat::IDENTITY;
         }
     }
