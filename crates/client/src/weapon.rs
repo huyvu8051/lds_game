@@ -573,7 +573,8 @@ static AK47: WeaponDef = WeaponDef {
     // exactly the hip fire rate.
     sprint_one_handed: false,
     scoped: true,
-    reticle: ReticleKind::Dot,
+    // Its own glass is holographic, so it carries the ring, not a bare dot.
+    reticle: ReticleKind::HoloRing,
     // The bored aperture, as the rectangle that fits inside it. Magnified or
     // not, the eye still has to be behind the hole: swing hard enough that it
     // is not and the mark goes, the same as the UMP's.
@@ -845,7 +846,7 @@ static UMP45: WeaponDef = WeaponDef {
     // cutting it reads as a sight until the eye goes to the glass and finds
     // the view blocked 9mm higher up.
     scoped: false,
-    reticle: ReticleKind::Dot,
+    reticle: ReticleKind::HoloRing,
     holo: Some(HoloWindow { min: Vec2::new(-0.0100, 0.0655), max: Vec2::new(0.0110, 0.0805) }),
     sound: WeaponSound { fire: "audio/weapons/ump45_fire.wav", reload: "audio/weapons/ump45_reload.wav" },
     reload_duration: 2.0,
