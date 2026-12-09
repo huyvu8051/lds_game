@@ -240,6 +240,50 @@ pub(crate) struct IronAimSocket;
 #[derive(Component)]
 pub(crate) struct MountedSight;
 
+/// A mesh of the fitted sight that the eye is meant to look *past* rather
+/// than at: the frame around the glass, the body under it.
+///
+/// Carried as a marker and nothing more. How far it gives way is not a
+/// property of the mesh -- it is how wide the pupil is and how far into the
+/// aim the player has come -- so that number is worked out once per frame and
+/// handed to the renderer, which does the rest. See `ExtractedMesh::defocus`
+/// in metal_renderer.
+///
+/// Only sights the eye looks past. A tube is one the eye looks *inside*, and
+/// the frame of a tube is the eyepiece itself -- dissolving that would be
+/// dissolving the sight picture. `masks_weapon` already draws that line.
+#[derive(Component)]
+pub(crate) struct DefocusedHousing;
+
+/// Marks the fitted sight's meshes once, when it is a sight the eye looks
+/// past.
+pub(crate) fn mark_defocused_housing(
+    mut commands: Commands,
+    fitted: Res<FittedSight>,
+    mounted: Query<Entity, With<MountedSight>>,
+    children: Query<&Children>,
+    meshes: Query<(), With<Mesh3d>>,
+    already: Query<(), With<DefocusedHousing>>,
+) {
+    let Some(def) = fitted.0.map(SightId::def) else {
+        return;
+    };
+    if def.masks_weapon {
+        return;
+    }
+    for root in &mounted {
+        let mut stack = vec![root];
+        while let Some(entity) = stack.pop() {
+            if let Ok(kids) = children.get(entity) {
+                stack.extend(kids.iter());
+            }
+            if meshes.get(entity).is_ok() && already.get(entity).is_err() {
+                commands.entity(entity).insert(DefocusedHousing);
+            }
+        }
+    }
+}
+
 /// Keeps the sight the fitting ran against, so a weapon swap refits rather
 /// than leaving the old one hanging in the air.
 #[derive(Component)]

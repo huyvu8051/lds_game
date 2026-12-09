@@ -68,6 +68,8 @@ pub struct ExtractQueries {
     meshes_any: SystemState<MeshExtractParams<'static, 'static, Without<SkinnedMesh>>>,
     meshes_removed: SystemState<bevy::ecs::lifecycle::RemovedComponents<'static, 'static, Mesh3d>>,
     ui_roots: SystemState<Q<'static, 'static, bevy::ecs::entity::Entity, With<crate::NativeUiRoot>>>,
+    /// The fitted sight's frame, which the eye looks past rather than at.
+    housing: SystemState<Q<'static, 'static, bevy::ecs::entity::Entity, With<crate::sight_mount::DefocusedHousing>>>,
     hitboxes: SystemState<(
         Res<'static, crate::ShowHitboxes>,
         Res<'static, crate::graphics_settings::ShowSkeleton>,
@@ -112,6 +114,7 @@ impl ExtractQueries {
             meshes_any: SystemState::new(world),
             meshes_removed: SystemState::new(world),
             ui_roots: SystemState::new(world),
+            housing: SystemState::new(world),
             hitboxes: SystemState::new(world),
             ui_nodes: SystemState::new(world),
         }
@@ -460,7 +463,28 @@ pub fn extract_render_snapshot(
     // and the key has to be computed from world-space positions, which means
     // transforming the mesh -- cheap, but only worth doing for the map.
     let lightmap = world.get_resource::<crate::lightmap::Lightmap>().map(|l| l.by_key.clone());
-    let decorate = |mesh: &mut metal_renderer::snapshot::ExtractedMesh| {
+    // Gathered up front for the same reason the lightmap is: the closure
+    // below runs while the mesh query holds the world, so it cannot ask it
+    // anything itself.
+    //
+    // How wide the pupil is open is one number for the whole sight, not a
+    // property of any one of its meshes, and it follows the aim: a frame the
+    // eye is not behind yet is a frame the eye is still looking at, and that
+    // one is solid.
+    let pupil = world
+        .get_resource::<crate::WeaponPose>()
+        .map_or(0.0, |pose| pose.sighted.clamp(0.0, 1.0));
+    let housings: std::collections::HashSet<bevy::ecs::entity::Entity> = if pupil > 0.0 {
+        let frames = queries.housing.get(world).expect("system param validation failed");
+        frames.iter().collect()
+    } else {
+        std::collections::HashSet::new()
+    };
+    let decorate = |entity: bevy::ecs::entity::Entity,
+                    mesh: &mut metal_renderer::snapshot::ExtractedMesh| {
+        if housings.contains(&entity) {
+            mesh.defocus = pupil;
+        }
         let Some(atlas) = lightmap.as_ref() else { return };
         if atlas.is_empty() || mesh.positions.is_empty() {
             return;

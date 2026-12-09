@@ -1411,6 +1411,7 @@ app.init_resource::<MagazineInHand>()
                     // The gesture decides when the weapon actually wears it,
                     // so it has to have moved before fit_sight asks.
                     (
+                        sight_mount::mark_defocused_housing,
                         sight_swap::begin_sight_swap,
                         sight_swap::advance_sight_swap,
                         sight_swap::carry_swapped_sight,
