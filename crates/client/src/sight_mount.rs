@@ -362,13 +362,23 @@ pub(crate) fn mark_defocused_housing(
                 collect(root, want, false, &mut wanted);
             }
         }
-        // Irons. Only the rear notch, and only on the weapons drawn with it
-        // as a mesh of its own -- the front post is at the focal plane and
-        // must stay sharp, so taking the whole body would be wrong twice.
+        // Irons, and the whole weapon rather than the rear sight alone.
+        //
+        // Taking only the notch was wrong and looked it: the carry handle
+        // around it, the receiver under it, are the same distance from the
+        // eye and were left razor sharp beside a sight dissolving into
+        // nothing. An eye does not focus on one part of an object.
+        //
+        // Nothing has to be told how far out of focus to go. The blur comes
+        // from moving the camera across the pupil, so it falls out of each
+        // point's own depth: the stock by the cheek smears, the front post
+        // near the focal plane stays sharp, and the mesh the artist happened
+        // to split it into never enters into it. Which is also why this no
+        // longer needs a weapon drawn with its sights as separate meshes.
         None => {
             let want = DefocusedHousing { pupil: iron_pupil(), focus: IRON_FOCUS };
             for root in &guns {
-                collect(root, want, true, &mut wanted);
+                collect(root, want, false, &mut wanted);
             }
         }
         // A tube. Nothing here is looked past.
