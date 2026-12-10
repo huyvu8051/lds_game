@@ -277,19 +277,22 @@ pub(crate) struct DefocusedHousing {
 ///   shape -- what it should do is open up and go soft, not vanish.
 const HOLO_PUPIL: f32 = 0.018;
 const HOLO_FOCUS: f32 = 30.0;
-/// Twenty millimetres, which is nothing like an eye.
+/// Five millimetres, which is a real pupil in low light.
 ///
-/// The physical answer does not work here and the reason is worth keeping: a
-/// rear sight is a plate about twelve degrees across, and a 5mm pupil blurs
-/// it by three. A blur narrower than the thing it blurs leaves the middle
-/// fully opaque -- so the sight went softer and *darker*, covering more than
-/// it did sharp, which is the opposite of what looking down irons does.
+/// It was twenty for a while, and twenty was right for what it was doing
+/// then: only the rear sight was being blurred, and a rear sight is a plate
+/// wider than a human aperture can dissolve, so the number had to be pushed
+/// past life to get through it.
 ///
-/// What actually opens it up is the other eye, and the only way a single
-/// viewpoint can stand in for that is an aperture wide enough to eat the
-/// plate. At twenty the sight thins to a shadow and the target behind it
-/// comes through, which is what a shooter with both eyes open sees.
-const IRON_PUPIL: f32 = 0.020;
+/// Blurring the whole weapon removed the reason. Each point now goes out of
+/// focus by its own depth, so the sight gives way while the weapon under it
+/// gives way more, and the picture holds together without the fudge. At
+/// twenty it does not: the receiver smears up over the sight line and takes
+/// the notch with it, and what is left reads as a weapon with no sights.
+///
+/// Worth keeping as a shape: the unphysical constant was covering for an
+/// incomplete model, and completing the model paid it back.
+const IRON_PUPIL: f32 = 0.005;
 
 /// `IRON_PUPIL_MM=` overrides it, because this is a number that can only be
 /// chosen by looking and a rebuild per guess is the slow way to look.
