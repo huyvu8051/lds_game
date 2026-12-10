@@ -240,46 +240,150 @@ pub(crate) struct IronAimSocket;
 #[derive(Component)]
 pub(crate) struct MountedSight;
 
-/// A mesh of the fitted sight that the eye is meant to look *past* rather
-/// than at: the frame around the glass, the body under it.
+/// A surface the eye is meant to look *past* rather than at: the frame around
+/// a holographic's glass, or the rear notch of a set of irons.
 ///
-/// Carried as a marker and nothing more. How far it gives way is not a
-/// property of the mesh -- it is how wide the pupil is and how far into the
-/// aim the player has come -- so that number is worked out once per frame and
-/// handed to the renderer, which does the rest. See `ExtractedMesh::defocus`
-/// in metal_renderer.
+/// Carries how wide the eye is and where it is looking, because those are not
+/// the same for the two cases and the renderer has no way to know which it is
+/// dealing with. How far into the aim the player has come is applied on top,
+/// per frame, by the extractor. See `ExtractedMesh::defocus` in
+/// metal_renderer.
 ///
-/// Only sights the eye looks past. A tube is one the eye looks *inside*, and
-/// the frame of a tube is the eyepiece itself -- dissolving that would be
-/// dissolving the sight picture. `masks_weapon` already draws that line.
-#[derive(Component)]
-pub(crate) struct DefocusedHousing;
+/// Never a tube's eyepiece: the eye goes *inside* one of those, and what
+/// surrounds the glass is the sight picture itself.
+#[derive(Component, Clone, Copy, PartialEq)]
+pub(crate) struct DefocusedHousing {
+    pub(crate) pupil: f32,
+    pub(crate) focus: f32,
+}
 
-/// Marks the fitted sight's meshes once, when it is a sight the eye looks
-/// past.
+/// How wide the eye is taken to be, and where it is looking, for each of the
+/// two ways of sighting. Metres.
+///
+/// Both pupils are wider than a real one, which is deliberate and is doing a
+/// job the renderer cannot: a second eye. Shooting with both eyes open, the
+/// eye not behind the sight fills in what the sight covers, so a real shooter
+/// sees past it further than one eye's aperture explains. A single viewpoint
+/// cannot reproduce that, and widening the aperture is the honest stand-in --
+/// it moves the same quantity in the same direction.
+///
+/// The two differ in how far they can be pushed, and the reason is what the
+/// obstruction is *for*:
+///
+/// - Through a holographic, the dot carries the aim and the frame carries
+///   nothing. Erasing the frame outright loses no information, so 18mm.
+/// - Down irons, the rear notch **is** the aim. Erase it and there is nothing
+///   left to line up, so this stays small enough that the notch keeps its
+///   shape -- what it should do is open up and go soft, not vanish.
+const HOLO_PUPIL: f32 = 0.018;
+const HOLO_FOCUS: f32 = 30.0;
+/// Twenty millimetres, which is nothing like an eye.
+///
+/// The physical answer does not work here and the reason is worth keeping: a
+/// rear sight is a plate about twelve degrees across, and a 5mm pupil blurs
+/// it by three. A blur narrower than the thing it blurs leaves the middle
+/// fully opaque -- so the sight went softer and *darker*, covering more than
+/// it did sharp, which is the opposite of what looking down irons does.
+///
+/// What actually opens it up is the other eye, and the only way a single
+/// viewpoint can stand in for that is an aperture wide enough to eat the
+/// plate. At twenty the sight thins to a shadow and the target behind it
+/// comes through, which is what a shooter with both eyes open sees.
+const IRON_PUPIL: f32 = 0.020;
+
+/// `IRON_PUPIL_MM=` overrides it, because this is a number that can only be
+/// chosen by looking and a rebuild per guess is the slow way to look.
+fn iron_pupil() -> f32 {
+    static MM: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *MM.get_or_init(|| {
+        std::env::var("IRON_PUPIL_MM")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .map_or(IRON_PUPIL, |mm| mm / 1000.0)
+    })
+}
+/// The front post, which is what a shooter is told to focus on and is the
+/// only one of the three things irons ask for that the eye can actually hold.
+const IRON_FOCUS: f32 = 0.6;
+
+/// Mesh names that are a weapon's rear iron sight.
+///
+/// Matched by name because that is the only handle there is: whether the rear
+/// sight can be told apart from the receiver is a decision someone made in
+/// Blender, and most of these weapons were drawn as one body. The M4's carry
+/// handle and the Desert Eagle's slide have it split out; the AK, the SKS and
+/// the SVD do not, and for those this simply does nothing.
+fn is_rear_sight(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    // Not `builtin_sight`, which is the optic a weapon was drawn wearing and
+    // is hidden anyway.
+    !name.contains("builtin") && (name.contains("rear_sight") || name.contains("rearsight"))
+}
+
+/// Marks whatever the eye is currently meant to look past.
+///
+/// Two cases and no third: a fitted sight the eye looks through the top of,
+/// or no sight at all, which is irons. A tube is neither.
 pub(crate) fn mark_defocused_housing(
     mut commands: Commands,
     fitted: Res<FittedSight>,
     mounted: Query<Entity, With<MountedSight>>,
+    guns: Query<Entity, With<crate::Gun>>,
+    names: Query<&Name>,
     children: Query<&Children>,
     meshes: Query<(), With<Mesh3d>>,
-    already: Query<(), With<DefocusedHousing>>,
+    marked: Query<(Entity, &DefocusedHousing)>,
 ) {
-    let Some(def) = fitted.0.map(SightId::def) else {
-        return;
-    };
-    if def.masks_weapon {
-        return;
-    }
-    for root in &mounted {
+    let mut wanted: std::collections::HashMap<Entity, DefocusedHousing> = Default::default();
+    let mut collect = |root: Entity,
+                       want: DefocusedHousing,
+                       by_name: bool,
+                       wanted: &mut std::collections::HashMap<Entity, DefocusedHousing>| {
         let mut stack = vec![root];
         while let Some(entity) = stack.pop() {
             if let Ok(kids) = children.get(entity) {
                 stack.extend(kids.iter());
             }
-            if meshes.get(entity).is_ok() && already.get(entity).is_err() {
-                commands.entity(entity).insert(DefocusedHousing);
+            if meshes.get(entity).is_err() {
+                continue;
             }
+            if by_name && !names.get(entity).is_ok_and(|n| is_rear_sight(n.as_str())) {
+                continue;
+            }
+            wanted.insert(entity, want);
+        }
+    };
+
+    match fitted.0.map(SightId::def) {
+        // A pane of glass on a rail: the whole of it is looked past.
+        Some(def) if !def.masks_weapon => {
+            let want = DefocusedHousing { pupil: HOLO_PUPIL, focus: HOLO_FOCUS };
+            for root in &mounted {
+                collect(root, want, false, &mut wanted);
+            }
+        }
+        // Irons. Only the rear notch, and only on the weapons drawn with it
+        // as a mesh of its own -- the front post is at the focal plane and
+        // must stay sharp, so taking the whole body would be wrong twice.
+        None => {
+            let want = DefocusedHousing { pupil: iron_pupil(), focus: IRON_FOCUS };
+            for root in &guns {
+                collect(root, want, true, &mut wanted);
+            }
+        }
+        // A tube. Nothing here is looked past.
+        _ => {}
+    }
+
+    for (entity, want) in &wanted {
+        if marked.get(*entity).is_ok_and(|(_, had)| had == want) {
+            continue;
+        }
+        commands.entity(*entity).insert(*want);
+    }
+    for (entity, _) in &marked {
+        if !wanted.contains_key(&entity) {
+            commands.entity(entity).remove::<DefocusedHousing>();
         }
     }
 }
